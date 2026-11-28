@@ -75,25 +75,21 @@ data[FEATURE_COLUMNS] = data[FEATURE_COLUMNS].fillna("")
 
 
 def clean_notes(text):
-    """
-    Membersihkan teks notes:
-    - Mengubah teks menjadi lowercase
-    - Menghapus spasi berlebih
-    - Menghapus karakter yang tidak relevan
-    """
-
     text = str(text).lower()
-
-    # Mengganti pemisah semicolon dengan spasi
-    text = text.replace(";", " ")
-
-    # Mempertahankan huruf dan spasi
-    text = re.sub(r"[^a-z\s]", " ", text)
-
-    # Menghapus spasi berlebih
-    text = re.sub(r"\s+", " ", text).strip()
-
-    return text
+    
+    # Pecah berdasarkan titik koma (;) ATAU koma (,)
+    notes_list = re.split(r"[;,]", text)
+    cleaned_list = []
+    
+    for note in notes_list:
+        # Hapus karakter aneh selain huruf dan spasi
+        note = re.sub(r"[^a-z\s]", " ", note)
+        note = re.sub(r"\s+", " ", note).strip()
+        if note:
+            # Ubah spasi di dalam satu note jadi underscore (misal: orange_blossom)
+            cleaned_list.append(note.replace(" ", "_"))
+            
+    return " ".join(cleaned_list)
 
 
 # Membersihkan setiap kolom notes
@@ -378,3 +374,25 @@ print("\nDistribusi cluster final:")
 print(distribusi)
 
 print("\nHasil tersimpan di folder:", OUTPUT_DIR)
+
+# ============================================================
+# 13. PROFIL TOP 5 BAHAN AROMA DOMINAN PER CLUSTER
+# ============================================================
+print(f"\n=== PROFIL TOP 5 BAHAN AROMA DOMINAN (k={K_FINAL}) ===")
+
+# Ambil fitur TF-IDF murni (tanpa kolom id & name) lalu gabungkan dengan label cluster
+fitur_only = tfidf_df.drop(columns=["id", "name"]).copy()
+fitur_only["cluster"] = data["cluster"]
+
+# Hapus token penanda 'top', 'heart', 'base' dari tampilan agar yang muncul murni nama bahan aroma
+kolom_aroma = [col for col in fitur_only.columns if col not in ["cluster", "top", "heart", "base"]]
+
+for c in sorted(data["cluster"].unique()):
+    jumlah = (data["cluster"] == c).sum()
+    top_notes = (
+        fitur_only[fitur_only["cluster"] == c][kolom_aroma]
+        .mean()
+        .sort_values(ascending=False)
+        .head(5)
+    )
+    print(f"Cluster {c} ({jumlah} parfum): {list(top_notes.index)}")
