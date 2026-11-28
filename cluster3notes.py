@@ -99,8 +99,8 @@ for col in FEATURE_COLUMNS:
 
 # Menghapus parfum yang ketiga notes-nya kosong
 data["notes_total"] = (
-    data["top_notes"] +
-    data["heart_notes"] +
+    data["top_notes"] + " " +
+    data["heart_notes"] + " " +
     data["base_notes"]
 ).str.strip()
 
@@ -136,7 +136,8 @@ data.to_csv(
 
 vectorizer = TfidfVectorizer(
     lowercase=True,
-    token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z]+\b"
+    token_pattern=r"\S+",
+    min_df=5  # Buang notes langka (< 5 parfum) agar tidak menjadi noise dimensi tinggi
 )
 
 X_tfidf = vectorizer.fit_transform(
@@ -396,3 +397,39 @@ for c in sorted(data["cluster"].unique()):
         .head(5)
     )
     print(f"Cluster {c} ({jumlah} parfum): {list(top_notes.index)}")
+
+
+# ============================================================
+# 14. EVALUASI EKSTERNAL (VALIDASI KE KOLOM FAMILY & CHARACTER)
+# ============================================================
+from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
+
+print(f"\n=== VALIDASI EKSTERNAL TERHADAP LABEL DATASET (k={K_FINAL}) ===")
+
+# Ambil kolom family dan character dari df awal sesuai indeks yang lolos filter
+df_valid = df.loc[data["id"].index].copy()
+# Lebih aman merge berdasarkan 'id' agar urutan 100% akurat
+df_eval_eks = data[["id", "cluster"]].merge(
+    df[["id", "family", "character"]], on="id", how="left"
+)
+
+# 1. Hitung ARI & NMI terhadap 'family' (hanya baris yang family-nya tidak kosong)
+valid_fam = df_eval_eks.dropna(subset=["family"])
+ari = adjusted_rand_score(valid_fam["family"], valid_fam["cluster"])
+nmi = normalized_mutual_info_score(valid_fam["family"], valid_fam["cluster"])
+print(f"Adjusted Rand Index (ARI) vs Family : {ari:.4f}")
+print(f"Normalized Mutual Info (NMI) vs Family: {nmi:.4f}")
+
+# 2. Tampilkan Top 3 Family & Character dominan per Cluster
+print("\n=== PROFIL FAMILY & CHARACTER DOMINAN PER CLUSTER ===")
+for c in sorted(df_eval_eks["cluster"].unique()):
+    sub = df_eval_eks[df_eval_eks["cluster"] == c]
+    top_fam = sub["family"].dropna().value_counts().head(3).to_dict()
+    
+    # Pecah multi-label character
+    chars = sub["character"].dropna().str.split(";").explode().str.strip()
+    top_char = chars[chars != ""].value_counts().head(4).to_dict()
+    
+    print(f"Cluster {c} ({len(sub)} parfum):")
+    print(f"  - Top Family   : {top_fam}")
+    print(f"  - Top Character: {top_char}")

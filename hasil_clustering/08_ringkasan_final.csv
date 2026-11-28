@@ -1,2 +1,2 @@
 jumlah_data,jumlah_cluster,k_target,silhouette_score,davies_bouldin_index,representation,linkage,distance
-1388,5,5,0.001932519794524082,6.984213296482508,TF-IDF,Ward,Euclidean
+1388,5,5,0.002519185006679236,7.537161941397062,TF-IDF,Ward,Euclidean
