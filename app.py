@@ -1509,6 +1509,28 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
         safe_bar_chart(cs_df, color=[TEAL, SLATE_BAR])
 
     st.divider()
+    n_comp_str = "15 komponen utama"
+    if SVD_VAR_PATH.exists():
+        try:
+            svd_var_df = pd.read_csv(SVD_VAR_PATH)
+            if not svd_var_df.empty:
+                n_comp_str = f"{len(svd_var_df)} komponen utama"
+        except Exception:
+            pass
+
+    st.markdown("**Konfigurasi Model**")
+    params_df = pd.DataFrame(
+        [
+            {"Parameter": "Dataset Bersih", "Nilai": f"{fmt_int(len(df))} parfum"},
+            {"Parameter": "Ekstraksi Fitur", "Nilai": f"TF-IDF (3 posisi notes -> {fmt_int(n_feat)} fitur)"},
+            {"Parameter": "Reduksi Dimensi", "Nilai": f"Truncated SVD ({n_comp_str})"},
+            {"Parameter": "Algoritma Utama", "Nilai": "Hierarchical Clustering (Ward Linkage, Euclidean Distance)"},
+            {"Parameter": "Jumlah Klaster", "Nilai": f"k = {len(cluster_ids)}"},
+            {"Parameter": "Metrik Rekomendasi", "Nilai": "Cosine Similarity (NumPy)"},
+        ]
+    )
+    safe_dataframe(params_df, hide_index=True)
+    st.divider()
     section_header(
         "Evaluasi & Visualisasi Hasil Clustering (cluster3notes.py)",
     )
