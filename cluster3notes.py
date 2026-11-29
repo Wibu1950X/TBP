@@ -18,6 +18,8 @@ from sklearn.manifold import TSNE
 from scipy.cluster.hierarchy import linkage, dendrogram, fcluster
 from scipy.spatial.distance import euclidean
 
+from matplotlib.patches import Ellipse
+from scipy.stats import chi2
 
 # ============================================================
 # 1. KONFIGURASI
@@ -684,9 +686,150 @@ plt.close()
 
 print("\nVisualisasi t-SNE berhasil dibuat.")
 
+# ============================================================
+# 16. VISUALISASI t-SNE DENGAN COVARIANCE ELLIPSE
+# ============================================================
+
+from matplotlib.patches import Ellipse
+from scipy.stats import chi2
+
+
+# Membuat figure
+fig, ax = plt.subplots(figsize=(12, 9))
+
+# Menentukan tingkat cakupan ellipse
+confidence_level = 0.95
+
+# Faktor skala berdasarkan distribusi Chi-Square
+scale = np.sqrt(
+    chi2.ppf(confidence_level, df=2)
+)
+
+
+for cluster_id in sorted(np.unique(labels_final)):
+
+    # Mengambil data berdasarkan cluster
+    mask = labels_final == cluster_id
+
+    cluster_points = X_tsne[mask]
+
+    # Mengambil koordinat X dan Y
+    x = cluster_points[:, 0]
+    y = cluster_points[:, 1]
+
+    # Membuat scatter plot
+    scatter = ax.scatter(
+        x,
+        y,
+        label=f"Cluster {cluster_id}",
+        alpha=0.7,
+        s=20
+    )
+
+    # Mengambil warna cluster
+    color = scatter.get_facecolor()[0][:3]
+
+    # Ellipse membutuhkan minimal 3 titik
+    if len(cluster_points) < 3:
+        continue
+
+    # Menghitung pusat cluster
+    center = np.mean(
+        cluster_points,
+        axis=0
+    )
+
+    # Menghitung matriks covariance
+    covariance = np.cov(
+        cluster_points,
+        rowvar=False
+    )
+
+    # Menghitung eigenvalue dan eigenvector
+    eigenvalues, eigenvectors = np.linalg.eigh(
+        covariance
+    )
+
+    # Mengurutkan eigenvalue dari terbesar
+    order = eigenvalues.argsort()[::-1]
+
+    eigenvalues = eigenvalues[order]
+    eigenvectors = eigenvectors[:, order]
+
+    # Menghindari nilai negatif akibat pembulatan numerik
+    eigenvalues = np.maximum(eigenvalues, 0)
+
+    # Melewati cluster dengan sebaran yang degenerat
+    if eigenvalues[1] <= 0:
+        continue
+
+    # Menghitung sudut kemiringan ellipse
+    angle = np.degrees(
+        np.arctan2(
+            eigenvectors[1, 0],
+            eigenvectors[0, 0]
+        )
+    )
+
+    # Menghitung lebar dan tinggi ellipse
+    width, height = (
+        2 * scale * np.sqrt(eigenvalues)
+    )
+
+    # Membuat covariance ellipse
+    ellipse = Ellipse(
+        xy=center,
+        width=width,
+        height=height,
+        angle=angle,
+        edgecolor=color,
+        facecolor=(*color, 0.10),
+        linewidth=2,
+        linestyle="--",
+        zorder=1
+    )
+
+    # Menambahkan ellipse ke grafik
+    ax.add_patch(ellipse)
+
+
+# Judul visualisasi
+ax.set_title(
+    "2D t-SNE Visualization with Covariance Ellipses (95%)"
+)
+
+ax.set_xlabel("t-SNE Dimension 1")
+ax.set_ylabel("t-SNE Dimension 2")
+
+# Menampilkan legenda
+ax.legend(
+    title="Cluster",
+    bbox_to_anchor=(1.05, 1),
+    loc="upper left"
+)
+
+ax.grid(alpha=0.2)
+
+plt.tight_layout()
+
+# Menyimpan visualisasi
+plt.savefig(
+    os.path.join(
+        OUTPUT_DIR,
+        "13_visualisasi_tsne_ellipse.png"
+    ),
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.close()
+
+print(
+    "\nVisualisasi t-SNE dengan Covariance Ellipse berhasil dibuat."
+)
 
 # ============================================================
-# 16. EVALUASI EKSTERNAL (VALIDASI KE KOLOM FAMILY & CHARACTER)
+# 17. EVALUASI EKSTERNAL (VALIDASI KE KOLOM FAMILY & CHARACTER)
 # ============================================================
 from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
 
