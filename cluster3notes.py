@@ -224,7 +224,7 @@ svd_variance_df = pd.DataFrame({
 svd_variance_df.to_csv(
     os.path.join(
         OUTPUT_DIR,
-        "04_explained_variance_svd.csv"
+        "06_explained_variance_svd.csv"
     ),
     index=False
 )
@@ -282,7 +282,7 @@ linkage_df = pd.DataFrame(
 )
 
 linkage_df.to_csv(
-    os.path.join(OUTPUT_DIR, "03_linkage_matrix.csv"),
+    os.path.join(OUTPUT_DIR, "04_linkage_matrix.csv"),
     index=False
 )
 
@@ -307,7 +307,7 @@ plt.ylabel("Ward Distance (Euclidean)")
 plt.tight_layout()
 
 plt.savefig(
-    os.path.join(OUTPUT_DIR, "04_dendrogram.png"),
+    os.path.join(OUTPUT_DIR, "05_dendrogram.png"),
     dpi=300,
     bbox_inches="tight"
 )
@@ -330,7 +330,7 @@ data["cluster"] = labels_final
 
 # Menyimpan hasil clustering
 data.to_csv(
-    os.path.join(OUTPUT_DIR, "05_hasil_clustering.csv"),
+    os.path.join(OUTPUT_DIR, "07_hasil_clustering.csv"),
     index=False
 )
 
@@ -388,7 +388,7 @@ for k in K_EVALUASI:
 evaluasi_df = pd.DataFrame(hasil_evaluasi)
 
 evaluasi_df.to_csv(
-    os.path.join(OUTPUT_DIR, "06_evaluasi_k.csv"),
+    os.path.join(OUTPUT_DIR, "08_evaluasi_k.csv"),
     index=False
 )
 
@@ -411,7 +411,7 @@ distribusi["persentase"] = (
 )
 
 distribusi.to_csv(
-    os.path.join(OUTPUT_DIR, "07_distribusi_cluster.csv"),
+    os.path.join(OUTPUT_DIR, "09_distribusi_cluster.csv"),
     index=False
 )
 
@@ -445,7 +445,7 @@ summary_final = pd.DataFrame([{
 }])
 
 summary_final.to_csv(
-    os.path.join(OUTPUT_DIR, "08_ringkasan_final.csv"),
+    os.path.join(OUTPUT_DIR, "10_ringkasan_final.csv"),
     index=False
 )
 
@@ -572,7 +572,7 @@ plt.tight_layout()
 plt.savefig(
     os.path.join(
         OUTPUT_DIR,
-        "09_heatmap_cooccurrence.png"
+        "11_heatmap_cooccurrence.png"
     ),
     dpi=300,
     bbox_inches="tight"
@@ -584,7 +584,7 @@ plt.close()
 co_occurrence.to_csv(
     os.path.join(
         OUTPUT_DIR,
-        "10_matriks_cooccurrence.csv"
+        "12_matriks_cooccurrence.csv"
     )
 )
 
@@ -630,7 +630,7 @@ tsne_df = pd.DataFrame({
 tsne_df.to_csv(
     os.path.join(
         OUTPUT_DIR,
-        "11_koordinat_tsne.csv"
+        "13_koordinat_tsne.csv"
     ),
     index=False
 )
@@ -676,7 +676,7 @@ plt.tight_layout()
 plt.savefig(
     os.path.join(
         OUTPUT_DIR,
-        "12_visualisasi_tsne.png"
+        "14_visualisasi_tsne.png"
     ),
     dpi=300,
     bbox_inches="tight"
@@ -698,7 +698,7 @@ from scipy.stats import chi2
 fig, ax = plt.subplots(figsize=(12, 9))
 
 # Menentukan tingkat cakupan ellipse
-confidence_level = 0.95
+confidence_level = 0.85
 
 # Faktor skala berdasarkan distribusi Chi-Square
 scale = np.sqrt(
@@ -795,7 +795,7 @@ for cluster_id in sorted(np.unique(labels_final)):
 
 # Judul visualisasi
 ax.set_title(
-    "2D t-SNE Visualization with Covariance Ellipses (95%)"
+    "2D t-SNE Visualization with Covariance Ellipses (85%)"
 )
 
 ax.set_xlabel("t-SNE Dimension 1")
@@ -816,7 +816,7 @@ plt.tight_layout()
 plt.savefig(
     os.path.join(
         OUTPUT_DIR,
-        "13_visualisasi_tsne_ellipse.png"
+        "15_visualisasi_tsne_ellipse.png"
     ),
     dpi=300,
     bbox_inches="tight"
@@ -894,7 +894,7 @@ for c in sorted(df_eval_eks["cluster"].unique()):
 
 # Simpan ke CSV agar mudah dipindahkan ke tabel laporan/skripsi
 pd.DataFrame(ringkasan_validasi).to_csv(
-    os.path.join(OUTPUT_DIR, "13_validasi_eksternal.csv"),
+    os.path.join(OUTPUT_DIR, "16_validasi_eksternal.csv"),
     index=False
 )
 print(f"\nTabel validasi eksternal tersimpan di: {OUTPUT_DIR}/13_validasi_eksternal.csv")
