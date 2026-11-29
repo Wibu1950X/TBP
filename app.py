@@ -14,6 +14,7 @@ File yang dibutuhkan (satu folder dengan app.py):
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -50,11 +51,11 @@ CLUSTER_LABELS = {
 }
 
 CLUSTER_SHORT = {
-    1: "White Floral",
-    2: "Citrus & Neroli",
-    3: "Floral & Vanilla",
-    4: "Oud & Spices",
-    5: "Woody & Aromatic",
+    1: "Klaster 1",
+    2: "Klaster 2",
+    3: "Klaster 3",
+    4: "Klaster 4",
+    5: "Klaster 5",
 }
 
 NON_FEATURE_COLUMNS = {
@@ -788,7 +789,7 @@ def split_items(value) -> list[str]:
         return []
     seen: set[str] = set()
     out: list[str] = []
-    for part in str(value).split(";"):
+    for part in re.split(r"[;,]", str(value)):
         clean = " ".join(part.strip().replace("_", " ").split())
         if not clean or clean.lower() == "nan":
             continue
@@ -846,8 +847,14 @@ def load_data():
     # Gabungkan metadata lengkap dari perfumes.csv berdasarkan kolom 'id'
     if RAW_PERFUMES_PATH.exists():
         meta_df = pd.read_csv(RAW_PERFUMES_PATH)
-        meta_cols = [c for c in meta_df.columns if c not in clust_df.columns or c == "id"]
-        df = clust_df.merge(meta_df[meta_cols], on="id", how="left")
+        raw_note_cols = {"top_notes", "heart_notes", "base_notes"}
+        meta_cols = [
+            c for c in meta_df.columns
+            if c not in clust_df.columns or c == "id" or c in raw_note_cols
+        ]
+        df = clust_df.drop(columns=[c for c in raw_note_cols if c in clust_df.columns]).merge(
+            meta_df[meta_cols], on="id", how="left"
+        )
     else:
         df = clust_df.copy()
 
@@ -952,8 +959,9 @@ def count_distribution(series: pd.Series, is_list: bool, total: int, limit: int 
 # ---------------------------------------------------------------------------
 # Komponen HTML — Tab 1 (Spotlight, Rekomendasi, Right Encyclopedia Rail)
 # ---------------------------------------------------------------------------
-def build_pyramid_html(row: pd.Series) -> str:
+def build_pyramid_html(row: pd.Series, show_commas: bool = False) -> str:
     has_pyramid = bool(row["top_list"] or row["heart_list"] or row["base_list"])
+    sep = '<span style="color:#64748B;font-size:0.76rem;">,</span> ' if show_commas else ""
     if has_pyramid:
         tiers = [
             ("Top Notes", "tier-top", "fr-pill-top", row["top_list"]),
@@ -962,7 +970,8 @@ def build_pyramid_html(row: pd.Series) -> str:
         ]
         rows_html = []
         for label, t_cls, p_cls, items in tiers:
-            pills = "".join(f'<span class="fr-pill {p_cls}">{esc(n)}</span>' for n in items)
+            pill_parts = [f'<span class="fr-pill {p_cls}">{esc(n)}</span>' for n in items]
+            pills = sep.join(pill_parts) if pill_parts else ""
             if not pills:
                 pills = '<span style="color:#64748B;font-size:0.78rem;">-</span>'
             rows_html.append(
@@ -974,7 +983,8 @@ def build_pyramid_html(row: pd.Series) -> str:
         inner = "".join(rows_html)
         header = "Fragrance Pyramid (Top · Heart · Base)"
     else:
-        pills = "".join(f'<span class="fr-pill">{esc(n)}</span>' for n in row["notes_list"])
+        pill_parts = [f'<span class="fr-pill">{esc(n)}</span>' for n in row["notes_list"]]
+        pills = sep.join(pill_parts) if pill_parts else ""
         if not pills:
             pills = '<span style="color:#64748B;font-size:0.78rem;">Data notes tidak tersedia.</span>'
         inner = (
@@ -993,7 +1003,7 @@ def build_pyramid_html(row: pd.Series) -> str:
     )
 
 
-def render_spotlight_card(row: pd.Series) -> None:
+def render_spotlight_card(row: pd.Series, show_commas: bool = False) -> None:
     fam = row["family"] or "-"
     sec_fam = row["secondary_family"]
     if sec_fam and sec_fam.lower() != "tidak diketahui":
@@ -1028,7 +1038,7 @@ def render_spotlight_card(row: pd.Series) -> None:
         f'<h2 class="fr-spot-title">{esc(row["name"])}</h2>'
         f'<div class="fr-spot-house">{esc(row["house"])}</div>'
         f'{desc_html}'
-        f'{build_pyramid_html(row)}'
+        f'{build_pyramid_html(row, show_commas=show_commas)}'
         '<div class="fr-attr-strip">'
         f'<div><div class="fr-attr-k">Family</div><div class="fr-attr-v">{esc(fam)}</div></div>'
         f'<div><div class="fr-attr-k">Character</div><div class="fr-attr-v">{esc(char_str)}</div></div>'
@@ -1158,7 +1168,7 @@ def render_right_rail(
 
     pop_html = (
         '<div class="fr-side-panel">'
-        f'<div class="fr-side-title">Popular in {esc(CLUSTER_SHORT.get(active_cid, f"Cluster {active_cid}"))}</div>'
+        f'<div class="fr-side-title">Popular in {esc(cluster_label(active_cid))}</div>'
         '<div class="fr-side-rule"></div>'
         f'{"".join(pop_items) if pop_items else "<div style=color:#64748B;font-size:0.82rem;>Tidak ada data.</div>"}'
         '</div>'
@@ -1442,7 +1452,7 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
         ("Tahap 01", "Preprocessing & TF-IDF", f"Notes top/heart/base dibersihkan menjadi {n_feat} fitur aroma TF-IDF."),
         ("Tahap 02", "Truncated SVD", svd_info),
         ("Tahap 03", "Hierarchical Clustering", f"Agglomerative Ward Linkage (Euclidean) menghasilkan k={len(cluster_ids)} klaster."),
-        ("Tahap 04", "Cosine Recommendation", "Kandidat dibatasi pada klaster sama lalu diurutkan berdasar Cosine Similarity."),
+        ("Tahap 04", "Euclidean Distance", "Kandidat dibatasi pada klaster sama lalu diurutkan berdasar jarak Euclidean."),
     ]
     step_cols = st.columns(4, gap="medium")
     for col, (num, title, body) in zip(step_cols, steps):
@@ -1526,7 +1536,7 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
             {"Parameter": "Reduksi Dimensi", "Nilai": f"Truncated SVD ({n_comp_str})"},
             {"Parameter": "Algoritma Utama", "Nilai": "Hierarchical Clustering (Ward Linkage, Euclidean Distance)"},
             {"Parameter": "Jumlah Klaster", "Nilai": f"k = {len(cluster_ids)}"},
-            {"Parameter": "Metrik Rekomendasi", "Nilai": "Cosine Similarity (NumPy)"},
+            {"Parameter": "Metrik Rekomendasi", "Nilai": "Euclidean Distance"},
         ]
     )
     safe_dataframe(params_df, hide_index=True)
@@ -1550,15 +1560,37 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
             safe_dataframe(ev_df, hide_index=True)
 
             if {"k_target", "silhouette_score", "davies_bouldin_index"}.issubset(ev_df.columns):
-                ev_indexed = ev_df.set_index("k_target")
-                ev_indexed.index = [f"k={x}" for x in ev_indexed.index]
+                import altair as alt
+                ev_sorted = ev_df.sort_values("k_target").copy()
+                ev_sorted["k_label"] = [f"k={x}" for x in ev_sorted["k_target"]]
+                k_order = ev_sorted["k_label"].tolist()
                 ec1, ec2 = st.columns(2, gap="large")
                 with ec1:
                     st.markdown("**Silhouette Score per k**")
-                    safe_bar_chart(ev_indexed[["silhouette_score"]], color=TEAL)
+                    chart_sil = (
+                        alt.Chart(ev_sorted)
+                        .mark_bar(color=TEAL)
+                        .encode(
+                            x=alt.X("k_label:N", sort=k_order, title="k"),
+                            y=alt.Y("silhouette_score:Q", title="Silhouette Score"),
+                            tooltip=["k_label", "silhouette_score"],
+                        )
+                        .properties(width="container")
+                    )
+                    st.altair_chart(chart_sil, use_container_width=True)
                 with ec2:
                     st.markdown("**Davies-Bouldin Index per k**")
-                    safe_bar_chart(ev_indexed[["davies_bouldin_index"]], color="#38BDF8")
+                    chart_db = (
+                        alt.Chart(ev_sorted)
+                        .mark_bar(color="#38BDF8")
+                        .encode(
+                            x=alt.X("k_label:N", sort=k_order, title="k"),
+                            y=alt.Y("davies_bouldin_index:Q", title="Davies-Bouldin Index"),
+                            tooltip=["k_label", "davies_bouldin_index"],
+                        )
+                        .properties(width="container")
+                    )
+                    st.altair_chart(chart_db, use_container_width=True)
         except Exception:
             st.warning("File 06_evaluasi_k.csv ditemukan tetapi gagal dibaca.")
     else:
@@ -1596,20 +1628,26 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
     heatmap_path = RESULT_DIR / "09_heatmap_cooccurrence.png"
 
     if tsne_path.exists():
-        st.markdown("**Visualisasi Persebaran Klaster 2D dengan Area Elips (t-SNE)**")
-        safe_image(tsne_path, caption="2D Visualization of Hierarchical Clustering using t-SNE (hasil_clustering/12_visualisasi_tsne.png)")
+        st.markdown("**Visualisasi Persebaran Klaster 2D (t-SNE)**")
+        _, img_col, _ = st.columns([0.22, 0.56, 0.22])
+        with img_col:
+            safe_image(tsne_path, caption="2D Visualization of Hierarchical Clustering using t-SNE (hasil_clustering/12_visualisasi_tsne.png)")
     else:
         st.info("Gambar t-SNE (hasil_clustering/12_visualisasi_tsne.png) belum ditemukan.")
 
     if dendro_path.exists():
         st.markdown("**Visualisasi Dendrogram (Hierarchical Clustering)**")
-        safe_image(dendro_path, caption="Dendrogram Hierarchical Clustering — Ward Linkage (hasil_clustering/04_dendrogram.png)")
+        _, img_col, _ = st.columns([0.22, 0.56, 0.22])
+        with img_col:
+            safe_image(dendro_path, caption="Dendrogram Hierarchical Clustering — Ward Linkage (hasil_clustering/04_dendrogram.png)")
     else:
         st.info("Gambar dendrogram (hasil_clustering/04_dendrogram.png) belum ditemukan.")
 
     if heatmap_path.exists():
         st.markdown("**Heatmap Co-occurrence Fragrance Notes (Top 25)**")
-        safe_image(heatmap_path, caption="Heatmap Co-occurrence of Fragrance Notes (hasil_clustering/09_heatmap_cooccurrence.png)")
+        _, img_col, _ = st.columns([0.22, 0.56, 0.22])
+        with img_col:
+            safe_image(heatmap_path, caption="Heatmap Co-occurrence of Fragrance Notes (hasil_clustering/09_heatmap_cooccurrence.png)")
     else:
         st.info("Gambar heatmap (hasil_clustering/09_heatmap_cooccurrence.png) belum ditemukan.")
 
@@ -1617,7 +1655,7 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
 # ---------------------------------------------------------------------------
 # Tab 4: Compare Perfumes (Side-by-Side Comparison Tool)
 # ---------------------------------------------------------------------------
-def render_tab4(df: pd.DataFrame, X_norm: np.ndarray) -> None:
+def render_tab4(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray) -> None:
     section_header(
         "Compare Two Perfumes",
         "Bandingkan kemiripan vektor TF-IDF, kesamaan klaster, dan irisan komposisi notes antara dua parfum.",
@@ -1652,7 +1690,7 @@ def render_tab4(df: pd.DataFrame, X_norm: np.ndarray) -> None:
     row_a = df.iloc[idx_a]
     row_b = df.iloc[idx_b]
 
-    sim_score = float(np.clip(X_norm[idx_a] @ X_norm[idx_b], 0.0, 1.0)) * 100.0
+    sim_score = float(np.linalg.norm(X[idx_a] - X[idx_b]))
     same_cluster = int(row_a["cluster_hc"]) == int(row_b["cluster_hc"])
 
     notes_a_map = {n.lower(): n for n in row_a["notes_list"]}
@@ -1663,13 +1701,15 @@ def render_tab4(df: pd.DataFrame, X_norm: np.ndarray) -> None:
     shared_notes = [notes_a_map[k] for k in shared_keys]
 
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Cosine Similarity", f"{sim_score:.1f}%")
+    m1.metric("Euclidean Distance", f"{sim_score:.4f}")    
     m2.metric("Status Klaster", "Satu Klaster" if same_cluster else "Berbeda Klaster")
     m3.metric("Notes Beririsan", f"{len(shared_notes)} bahan")
     m4.metric("Total Notes Unik", f"{len(notes_a_map) + len(only_b)} bahan")
 
     shared_pills = (
-        "".join(f'<span class="fr-pill fr-pill-match">{esc(n)}</span>' for n in shared_notes)
+        '<span style="color:#64748B;font-size:0.76rem;">, </span>'.join(
+            f'<span class="fr-pill fr-pill-match">{esc(n)}</span>' for n in shared_notes
+        )
         if shared_notes
         else '<span style="color:#64748B;font-size:0.84rem;">Tidak ada bahan aroma yang beririsan langsung.</span>'
     )
@@ -1684,16 +1724,24 @@ def render_tab4(df: pd.DataFrame, X_norm: np.ndarray) -> None:
 
     col_a, col_b = st.columns(2, gap="large")
     with col_a:
-        render_spotlight_card(row_a)
-        only_a_pills = "".join(f'<span class="fr-pill">{esc(n)}</span>' for n in only_a) or '<span style="color:#64748B;font-size:0.82rem;">-</span>'
+        render_spotlight_card(row_a, show_commas=True)
+        only_a_pills = (
+            '<span style="color:#64748B;font-size:0.76rem;">, </span>'.join(
+                f'<span class="fr-pill">{esc(n)}</span>' for n in only_a
+            ) or '<span style="color:#64748B;font-size:0.82rem;">-</span>'
+        )
         st.markdown(
             f'<div class="fr-side-panel"><div class="fr-side-title">Unik di {esc(row_a["name"])} ({len(only_a)})</div>'
             f'<div class="fr-side-rule"></div><div class="fr-pills">{only_a_pills}</div></div>',
             unsafe_allow_html=True,
         )
     with col_b:
-        render_spotlight_card(row_b)
-        only_b_pills = "".join(f'<span class="fr-pill">{esc(n)}</span>' for n in only_b) or '<span style="color:#64748B;font-size:0.82rem;">-</span>'
+        render_spotlight_card(row_b, show_commas=True)
+        only_b_pills = (
+            '<span style="color:#64748B;font-size:0.76rem;">, </span>'.join(
+                f'<span class="fr-pill">{esc(n)}</span>' for n in only_b
+            ) or '<span style="color:#64748B;font-size:0.82rem;">-</span>'
+        )
         st.markdown(
             f'<div class="fr-side-panel"><div class="fr-side-title">Unik di {esc(row_b["name"])} ({len(only_b)})</div>'
             f'<div class="fr-side-rule"></div><div class="fr-pills">{only_b_pills}</div></div>',
@@ -1752,7 +1800,7 @@ def main() -> None:
     with tab3:
         render_tab3(df, X, X_norm, BASE_DIR)
     with tab4:
-        render_tab4(df, X_norm)
+        render_tab4(df, X, X_norm)
 
 
 if __name__ == "__main__":
