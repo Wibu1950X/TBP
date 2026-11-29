@@ -683,3 +683,75 @@ plt.savefig(
 plt.close()
 
 print("\nVisualisasi t-SNE berhasil dibuat.")
+
+
+# ============================================================
+# 16. EVALUASI EKSTERNAL (VALIDASI KE KOLOM FAMILY & CHARACTER)
+# ============================================================
+from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
+
+# Gabungkan hasil cluster dengan label asli berdasarkan 'id' (pastikan id unik)
+df_ref = df[["id", "family", "character"]].drop_duplicates(subset=["id"])
+df_eval_eks = data[["id", "cluster"]].merge(df_ref, on="id", how="left")
+
+# Bersihkan string kosong pada family
+valid_fam = df_eval_eks[
+    df_eval_eks["family"].notna() & (df_eval_eks["family"].str.strip() != "")
+].copy()
+
+ari = adjusted_rand_score(valid_fam["family"], valid_fam["cluster"])
+nmi = normalized_mutual_info_score(valid_fam["family"], valid_fam["cluster"])
+jumlah_family_unik = valid_fam["family"].nunique()
+
+print("\n" + "=" * 60)
+print(f"VALIDASI EKSTERNAL TERHADAP LABEL DATASET (k={K_FINAL})")
+print("=" * 60)
+print(f"Jumlah kategori Family unik di dataset : {jumlah_family_unik} kategori (vs k={K_FINAL} cluster)")
+print(f"Adjusted Rand Index (ARI) vs Family    : {ari:.4f}")
+print(f"Normalized Mutual Info (NMI) vs Family : {nmi:.4f}")
+
+# Ringkasan rapi per cluster (Notes + Family + Character + Persentase)
+ringkasan_validasi = []
+
+print("\n--- RINGKASAN PROFIL PER CLUSTER ---")
+for c in sorted(df_eval_eks["cluster"].unique()):
+    sub = df_eval_eks[df_eval_eks["cluster"] == c]
+    n_total = len(sub)
+    
+    # 1. Top 5 Bahan Aroma (ambil dari fitur_only Bagian 13)
+    top_notes_list = (
+        fitur_only[fitur_only["cluster"] == c][kolom_aroma]
+        .mean()
+        .sort_values(ascending=False)
+        .head(5)
+        .index.tolist()
+    )
+    
+    # 2. Top 3 Family + Persentase
+    fam_counts = sub["family"].dropna().value_counts().head(3)
+    fam_str = ", ".join([f"{k} ({v/n_total*100:.1f}%)" for k, v in fam_counts.items()])
+    
+    # 3. Top 3 Character + Persentase
+    chars = sub["character"].dropna().str.split(";").explode().str.strip()
+    char_counts = chars[chars != ""].value_counts().head(3)
+    char_str = ", ".join([f"{k} ({v/n_total*100:.1f}%)" for k, v in char_counts.items()])
+    
+    print(f"\n[Cluster {c} — {n_total} parfum ({n_total/len(df_eval_eks)*100:.1f}%)]")
+    print(f"  • Top 5 Notes     : {', '.join(top_notes_list)}")
+    print(f"  • Top 3 Family    : {fam_str}")
+    print(f"  • Top 3 Character : {char_str}")
+    
+    ringkasan_validasi.append({
+        "cluster": c,
+        "jumlah_parfum": n_total,
+        "top_5_notes": ", ".join(top_notes_list),
+        "top_3_family": fam_str,
+        "top_3_character": char_str
+    })
+
+# Simpan ke CSV agar mudah dipindahkan ke tabel laporan/skripsi
+pd.DataFrame(ringkasan_validasi).to_csv(
+    os.path.join(OUTPUT_DIR, "13_validasi_eksternal.csv"),
+    index=False
+)
+print(f"\nTabel validasi eksternal tersimpan di: {OUTPUT_DIR}/13_validasi_eksternal.csv")
