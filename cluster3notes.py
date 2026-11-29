@@ -11,7 +11,9 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.decomposition import TruncatedSVD
 from sklearn.metrics import silhouette_score, davies_bouldin_score
+from sklearn.manifold import TSNE
 
 from scipy.cluster.hierarchy import linkage, dendrogram, fcluster
 from scipy.spatial.distance import euclidean
@@ -25,10 +27,16 @@ INPUT_FILE = "perfumes.csv"
 OUTPUT_DIR = "hasil_clustering"
 
 # Jumlah cluster final yang ingin dihasilkan
-K_FINAL = 5
+K_FINAL = 10
 
 # Rentang jumlah cluster untuk evaluasi
 K_EVALUASI = range(2, 11)
+
+# Jumlah komponen Truncated SVD
+N_COMPONENTS = 50
+
+# Random state untuk reproduksibilitas
+RANDOM_STATE = 42
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
@@ -143,13 +151,101 @@ X_tfidf = vectorizer.fit_transform(
     data["combined_notes"]
 )
 
+# ============================================================
+# 6. REDUKSI DIMENSI MENGGUNAKAN TRUNCATED SVD
+# ============================================================
+
+# Memastikan jumlah komponen valid
+max_components = min(
+    X_tfidf.shape[0] - 1,
+    X_tfidf.shape[1] - 1
+)
+
+if N_COMPONENTS < 1 or N_COMPONENTS > max_components:
+    raise ValueError(
+        f"N_COMPONENTS harus antara 1 dan {max_components}. "
+        f"Jumlah data dan fitur TF-IDF tidak mencukupi."
+    )
+
+
+# Inisialisasi Truncated SVD
+svd = TruncatedSVD(
+    n_components=N_COMPONENTS,
+    algorithm="randomized",
+    n_iter=7,
+    random_state=RANDOM_STATE
+)
+
+# Melakukan reduksi dimensi
+X_svd = svd.fit_transform(X_tfidf)
+
+
+# Menghitung total explained variance ratio
+total_explained_variance = np.sum(
+    svd.explained_variance_ratio_
+)
+
+
+# Menyimpan hasil reduksi dimensi
+svd_df = pd.DataFrame(
+    X_svd,
+    columns=[
+        f"SVD_{i+1}"
+        for i in range(N_COMPONENTS)
+    ]
+)
+
+svd_df.insert(0, "name", data["name"].values)
+svd_df.insert(0, "id", data["id"].values)
+
+svd_df.to_csv(
+    os.path.join(
+        OUTPUT_DIR,
+        "03_hasil_truncated_svd.csv"
+    ),
+    index=False
+)
+
+
+# Menyimpan explained variance setiap komponen
+svd_variance_df = pd.DataFrame({
+    "komponen": [
+        f"SVD_{i+1}"
+        for i in range(N_COMPONENTS)
+    ],
+    "explained_variance_ratio":
+        svd.explained_variance_ratio_,
+    "cumulative_explained_variance":
+        np.cumsum(svd.explained_variance_ratio_)
+})
+
+svd_variance_df.to_csv(
+    os.path.join(
+        OUTPUT_DIR,
+        "04_explained_variance_svd.csv"
+    ),
+    index=False
+)
+
+
+print("\n=== HASIL TRUNCATED SVD ===")
+print("Dimensi awal TF-IDF:", X_tfidf.shape)
+print("Dimensi setelah SVD:", X_svd.shape)
+
+print(
+    "Total explained variance ratio:",
+    total_explained_variance
+)
+
 # Mengubah matriks sparse menjadi dense
 # Dibutuhkan oleh scipy linkage untuk Ward
-X_dense = X_tfidf.toarray()
+# X_dense = X_tfidf.toarray()
+X_svd = X_tfidf.toarray() # bisa dihapus?
+# ini mempertahankan konversi dense untuk menyimpan matriks TF-IDF ke CSV
 
 # Menyimpan matriks TF-IDF
 tfidf_df = pd.DataFrame(
-    X_dense,
+    X_svd,
     columns=vectorizer.get_feature_names_out()
 )
 
@@ -168,7 +264,7 @@ tfidf_df.to_csv(
 
 # Ward linkage dengan Euclidean distance
 Z = linkage(
-    X_dense,
+    X_svd,
     method="ward",
     metric="euclidean"
 )
@@ -269,14 +365,14 @@ for k in K_EVALUASI:
 
         # Silhouette Score
         silhouette = silhouette_score(
-            X_dense,
+            X_svd,
             labels,
             metric="euclidean"
         )
 
         # Davies-Bouldin Index
         dbi = davies_bouldin_score(
-            X_dense,
+            X_svd,
             labels
         )
 
@@ -326,14 +422,14 @@ distribusi.to_csv(
 
 # Silhouette Score
 silhouette_final = silhouette_score(
-    X_dense,
+    X_svd,
     labels_final,
     metric="euclidean"
 )
 
 # Davies-Bouldin Index
 dbi_final = davies_bouldin_score(
-    X_dense,
+    X_svd,
     labels_final
 )
 
@@ -393,6 +489,199 @@ for c in sorted(data["cluster"].unique()):
         fitur_only[fitur_only["cluster"] == c][kolom_aroma]
         .mean()
         .sort_values(ascending=False)
-        .head(5)
+        .head(10)
     )
     print(f"Cluster {c} ({jumlah} parfum): {list(top_notes.index)}")
+
+# ============================================================
+# 14. HEATMAP CO-OCCURRENCE FRAGRANCE NOTES
+# ============================================================
+
+import seaborn as sns
+
+# Menggabungkan seluruh notes setiap parfum
+# Setiap bahan aroma dihitung satu kali per parfum
+note_sets = []
+
+for _, row in data.iterrows():
+
+    notes = (
+        row["top_notes"] + " " +
+        row["heart_notes"] + " " +
+        row["base_notes"]
+    ).split()
+
+    note_sets.append(set(notes))
+
+
+# Membuat daftar seluruh bahan aroma
+all_notes = sorted(
+    set().union(*note_sets)
+)
+
+# Membuat matriks multi-hot
+multi_hot = pd.DataFrame(
+    0,
+    index=range(len(data)),
+    columns=all_notes
+)
+
+for i, notes in enumerate(note_sets):
+    multi_hot.loc[i, list(notes)] = 1
+
+
+# Menghitung frekuensi setiap bahan aroma
+note_frequency = multi_hot.sum().sort_values(
+    ascending=False
+)
+
+# Mengambil 25 bahan aroma paling sering muncul
+TOP_N = 25
+
+selected_notes = note_frequency.head(TOP_N).index
+
+multi_hot_selected = multi_hot[selected_notes]
+
+# Menghitung co-occurrence
+co_occurrence = multi_hot_selected.T @ multi_hot_selected
+
+# Membuat heatmap
+plt.figure(figsize=(15, 12))
+
+sns.heatmap(
+    co_occurrence,
+    cmap="YlOrRd",
+    linewidths=0.3,
+    cbar_kws={
+        "label": "Jumlah parfum dengan kedua notes"
+    }
+)
+
+plt.title(
+    "Heatmap Co-occurrence of Fragrance Notes"
+)
+
+plt.xlabel("Fragrance Notes")
+plt.ylabel("Fragrance Notes")
+
+plt.xticks(rotation=90)
+plt.yticks(rotation=0)
+
+plt.tight_layout()
+
+plt.savefig(
+    os.path.join(
+        OUTPUT_DIR,
+        "09_heatmap_cooccurrence.png"
+    ),
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.close()
+
+# Menyimpan matriks co-occurrence
+co_occurrence.to_csv(
+    os.path.join(
+        OUTPUT_DIR,
+        "10_matriks_cooccurrence.csv"
+    )
+)
+
+print("\nHeatmap co-occurrence berhasil dibuat.")
+
+# ============================================================
+# 15. VISUALISASI CLUSTERING 2D MENGGUNAKAN t-SNE
+# ============================================================
+
+# Menentukan perplexity secara otomatis
+perplexity_value = min(
+    30,
+    max(2, (len(data) - 1) // 3)
+)
+
+if len(data) <= 2:
+    raise ValueError(
+        "Jumlah data terlalu sedikit untuk visualisasi t-SNE."
+    )
+
+# Reduksi dimensi menjadi 2D
+tsne = TSNE(
+    n_components=2,
+    perplexity=perplexity_value,
+    init="pca",
+    learning_rate="auto",
+    metric="euclidean",
+    random_state=RANDOM_STATE
+)
+
+X_tsne = tsne.fit_transform(X_svd)
+
+
+# Menyimpan koordinat hasil t-SNE
+tsne_df = pd.DataFrame({
+    "id": data["id"].values,
+    "name": data["name"].values,
+    "cluster": labels_final,
+    "tsne_1": X_tsne[:, 0],
+    "tsne_2": X_tsne[:, 1]
+})
+
+tsne_df.to_csv(
+    os.path.join(
+        OUTPUT_DIR,
+        "11_koordinat_tsne.csv"
+    ),
+    index=False
+)
+
+
+# Membuat scatter plot
+plt.figure(figsize=(12, 9))
+
+for cluster_id in sorted(
+    np.unique(labels_final)
+):
+
+    mask = labels_final == cluster_id
+
+    plt.scatter(
+        X_tsne[mask, 0],
+        X_tsne[mask, 1],
+        label=f"Cluster {cluster_id}",
+        alpha=0.7,
+        s=20
+    )
+
+
+plt.title(
+    "2D Visualization of Hierarchical Clustering using t-SNE"
+)
+
+plt.xlabel("t-SNE Dimension 1")
+plt.ylabel("t-SNE Dimension 2")
+
+plt.legend(
+    title="Cluster",
+    bbox_to_anchor=(1.05, 1),
+    loc="upper left"
+)
+
+plt.grid(
+    alpha=0.2
+)
+
+plt.tight_layout()
+
+plt.savefig(
+    os.path.join(
+        OUTPUT_DIR,
+        "12_visualisasi_tsne.png"
+    ),
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.close()
+
+print("\nVisualisasi t-SNE berhasil dibuat.")
