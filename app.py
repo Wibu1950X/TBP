@@ -7,10 +7,10 @@ Jalankan dengan:
 
 File yang dibutuhkan (satu folder dengan app.py):
     - perfumes.csv (dataset awal untuk metadata merek, konsentrasi, musim, deskripsi, URL)
-    - hasil_clustering/05_hasil_clustering.csv (dihasilkan otomatis oleh cluster3notes.py)
+    - hasil_clustering/07_hasil_clustering.csv (dihasilkan otomatis oleh cluster3notes.py)
     - hasil_clustering/02_matriks_tfidf.csv (dihasilkan otomatis oleh cluster3notes.py)
-    - hasil_clustering/06_evaluasi_k.csv, 08_ringkasan_final.csv, 04_dendrogram.png,
-      09_heatmap_cooccurrence.png, 12_visualisasi_tsne.png (otomatis tampil di Tab 3)
+    - hasil_clustering/08_evaluasi_k.csv, 08_ringkasan_final.csv, 05_dendrogram.png,
+      11_heatmap_cooccurrence.png, 14_visualisasi_tsne.png (otomatis tampil di Tab 3)
 """
 from __future__ import annotations
 
@@ -35,12 +35,12 @@ BASE_DIR = Path(__file__).resolve().parent
 RAW_PERFUMES_PATH = BASE_DIR / "perfumes.csv"
 RESULT_DIR = BASE_DIR / "hasil_clustering"
 
-CLUSTERED_PATH = RESULT_DIR / "05_hasil_clustering.csv"
+CLUSTERED_PATH = RESULT_DIR / "07_hasil_clustering.csv"
 TFIDF_PATH = RESULT_DIR / "02_matriks_tfidf.csv"
-EVAL_K_PATH = RESULT_DIR / "06_evaluasi_k.csv"
+EVAL_K_PATH = RESULT_DIR / "08_evaluasi_k.csv"
 SUMMARY_PATH = RESULT_DIR / "08_ringkasan_final.csv"
 SVD_VAR_PATH = RESULT_DIR / "04_explained_variance_svd.csv"
-EXT_VAL_PATH = RESULT_DIR / "13_validasi_eksternal.csv"
+EXT_VAL_PATH = RESULT_DIR / "16_validasi_eksternal.csv"
 
 CLUSTER_LABELS = {
     1: "Klaster 1 ",
@@ -1592,9 +1592,9 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
                     )
                     st.altair_chart(chart_db, use_container_width=True)
         except Exception:
-            st.warning("File 06_evaluasi_k.csv ditemukan tetapi gagal dibaca.")
+            st.warning("File 08_evaluasi_k.csv ditemukan tetapi gagal dibaca.")
     else:
-        st.info("File hasil_clustering/06_evaluasi_k.csv belum ditemukan. Jalankan `python cluster3notes.py` terlebih dahulu.")
+        st.info("File hasil_clustering/08_evaluasi_k.csv belum ditemukan. Jalankan `python cluster3notes.py` terlebih dahulu.")
 
     st.divider()
     section_header(
@@ -1616,40 +1616,40 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
     if EXT_VAL_PATH.exists():
         try:
             ext_df = pd.read_csv(EXT_VAL_PATH)
-            st.markdown("**Profil Validasi Eksternal per Klaster (`hasil_clustering/13_validasi_eksternal.csv`)**")
+            st.markdown("**Profil Validasi Eksternal per Klaster (`hasil_clustering/16_validasi_eksternal.csv`)**")
             safe_dataframe(ext_df, hide_index=True)
         except Exception:
-            st.warning("File 13_validasi_eksternal.csv ditemukan tetapi gagal dibaca.")
+            st.warning("File 16_validasi_eksternal.csv ditemukan tetapi gagal dibaca.")
     else:
-        st.info("File hasil_clustering/13_validasi_eksternal.csv belum ditemukan.")
+        st.info("File hasil_clustering/16_validasi_eksternal.csv belum ditemukan.")
 
-    tsne_path = RESULT_DIR / "12_visualisasi_tsne.png"
-    dendro_path = RESULT_DIR / "04_dendrogram.png"
-    heatmap_path = RESULT_DIR / "09_heatmap_cooccurrence.png"
+    tsne_path = RESULT_DIR / "14_visualisasi_tsne.png"
+    dendro_path = RESULT_DIR / "05_dendrogram.png"
+    heatmap_path = RESULT_DIR / "11_heatmap_cooccurrence.png"
 
     if tsne_path.exists():
         st.markdown("**Visualisasi Persebaran Klaster 2D (t-SNE)**")
         _, img_col, _ = st.columns([0.22, 0.56, 0.22])
         with img_col:
-            safe_image(tsne_path, caption="2D Visualization of Hierarchical Clustering using t-SNE (hasil_clustering/12_visualisasi_tsne.png)")
+            safe_image(tsne_path, caption="2D Visualization of Hierarchical Clustering using t-SNE (hasil_clustering/14_visualisasi_tsne.png)")
     else:
-        st.info("Gambar t-SNE (hasil_clustering/12_visualisasi_tsne.png) belum ditemukan.")
+        st.info("Gambar t-SNE (hasil_clustering/14_visualisasi_tsne.png) belum ditemukan.")
 
     if dendro_path.exists():
         st.markdown("**Visualisasi Dendrogram (Hierarchical Clustering)**")
         _, img_col, _ = st.columns([0.22, 0.56, 0.22])
         with img_col:
-            safe_image(dendro_path, caption="Dendrogram Hierarchical Clustering — Ward Linkage (hasil_clustering/04_dendrogram.png)")
+            safe_image(dendro_path, caption="Dendrogram Hierarchical Clustering — Ward Linkage (hasil_clustering/05_dendrogram.png)")
     else:
-        st.info("Gambar dendrogram (hasil_clustering/04_dendrogram.png) belum ditemukan.")
+        st.info("Gambar dendrogram (hasil_clustering/05_dendrogram.png) belum ditemukan.")
 
     if heatmap_path.exists():
         st.markdown("**Heatmap Co-occurrence Fragrance Notes (Top 25)**")
         _, img_col, _ = st.columns([0.22, 0.56, 0.22])
         with img_col:
-            safe_image(heatmap_path, caption="Heatmap Co-occurrence of Fragrance Notes (hasil_clustering/09_heatmap_cooccurrence.png)")
+            safe_image(heatmap_path, caption="Heatmap Co-occurrence of Fragrance Notes (hasil_clustering/11_heatmap_cooccurrence.png)")
     else:
-        st.info("Gambar heatmap (hasil_clustering/09_heatmap_cooccurrence.png) belum ditemukan.")
+        st.info("Gambar heatmap (hasil_clustering/11_heatmap_cooccurrence.png) belum ditemukan.")
 
 
 # ---------------------------------------------------------------------------
@@ -1764,7 +1764,7 @@ def main() -> None:
     df, X, X_norm, feat_names = load_data()
     if len(df) != X.shape[0]:
         st.error(
-            f"Jumlah baris tidak sejajar: 05_hasil_clustering.csv ({len(df)}) != "
+            f"Jumlah baris tidak sejajar: 07_hasil_clustering.csv ({len(df)}) != "
             f"02_matriks_tfidf.csv ({X.shape[0]})."
         )
         st.stop()
