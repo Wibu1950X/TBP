@@ -27,13 +27,13 @@ INPUT_FILE = "perfumes.csv"
 OUTPUT_DIR = "hasil_clustering"
 
 # Jumlah cluster final yang ingin dihasilkan
-K_FINAL = 10
+K_FINAL = 5
 
 # Rentang jumlah cluster untuk evaluasi
 K_EVALUASI = range(2, 11)
 
 # Jumlah komponen Truncated SVD
-N_COMPONENTS = 50
+N_COMPONENTS = 15
 
 # Random state untuk reproduksibilitas
 RANDOM_STATE = 42
@@ -107,8 +107,8 @@ for col in FEATURE_COLUMNS:
 
 # Menghapus parfum yang ketiga notes-nya kosong
 data["notes_total"] = (
-    data["top_notes"] +
-    data["heart_notes"] +
+    data["top_notes"] + " " +
+    data["heart_notes"] + " " +
     data["base_notes"]
 ).str.strip()
 
@@ -144,7 +144,7 @@ data.to_csv(
 
 vectorizer = TfidfVectorizer(
     lowercase=True,
-    token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z]+\b"
+    token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z_]+\b"
 )
 
 X_tfidf = vectorizer.fit_transform(
@@ -239,13 +239,11 @@ print(
 
 # Mengubah matriks sparse menjadi dense
 # Dibutuhkan oleh scipy linkage untuk Ward
-# X_dense = X_tfidf.toarray()
-X_svd = X_tfidf.toarray() # bisa dihapus?
-# ini mempertahankan konversi dense untuk menyimpan matriks TF-IDF ke CSV
+X_dense = X_tfidf.toarray()
 
 # Menyimpan matriks TF-IDF
 tfidf_df = pd.DataFrame(
-    X_svd,
+    X_dense,
     columns=vectorizer.get_feature_names_out()
 )
 
