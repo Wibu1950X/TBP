@@ -932,7 +932,12 @@ def get_recommendations(
     if len(candidates) == 0:
         return [], 0
 
-    scores = np.clip(X_norm[candidates] @ X_norm[ref_idx], 0.0, 1.0)
+    if np.all(X_norm[ref_idx] == 0):
+        scores = np.zeros(len(candidates), dtype=np.float64)
+    else:
+        dists = np.linalg.norm(X_norm[candidates] - X_norm[ref_idx], axis=1)
+        cand_zero = np.all(X_norm[candidates] == 0, axis=1)
+        scores = np.where(cand_zero, 0.0, np.clip(1.0 - (dists / np.sqrt(2.0)), 0.0, 1.0))
     order = np.argsort(-scores)[:top_n]
     return [(int(candidates[i]), float(scores[i])) for i in order], len(candidates)
 
@@ -1151,7 +1156,11 @@ def render_right_rail(
 
     pop_items = []
     for idx, r in ranked.iterrows():
-        sim_val = float(np.clip(X_norm[idx] @ X_norm[ref_idx], 0.0, 1.0)) * 100.0
+        if np.all(X_norm[ref_idx] == 0) or np.all(X_norm[idx] == 0):
+            sim_val = 0.0
+        else:
+            dist = float(np.linalg.norm(X_norm[idx] - X_norm[ref_idx]))
+            sim_val = float(np.clip(1.0 - (dist / np.sqrt(2.0)), 0.0, 1.0)) * 100.0
         rk = f"#{int(r['pop_rank'])}" if pd.notna(r["pop_rank"]) else "-"
         pop_items.append(
             '<div class="fr-pop-item">'
@@ -1235,7 +1244,7 @@ def render_tab1(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, feat_names:
 
         section_header(
             "Recommended Alternatives (Dupe Finder)",
-            "Parfum dalam klaster hierarkis yang sama, diurutkan berdasarkan Cosine Similarity fitur TF-IDF.",
+            "Parfum dalam klaster hierarkis yang sama, diurutkan berdasarkan Euclidean Similarity fitur TF-IDF.",
         )
 
         f1, f2, f3 = st.columns([1.0, 1.15, 1.15])
@@ -1452,7 +1461,7 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
         ("Tahap 01", "Preprocessing & TF-IDF", f"Notes top/heart/base dibersihkan menjadi {n_feat} fitur aroma TF-IDF."),
         ("Tahap 02", "Truncated SVD", svd_info),
         ("Tahap 03", "Hierarchical Clustering", f"Agglomerative Ward Linkage (Euclidean) menghasilkan k={len(cluster_ids)} klaster."),
-        ("Tahap 04", "Euclidean Distance", "Kandidat dibatasi pada klaster sama lalu diurutkan berdasar jarak Euclidean."),
+        ("Tahap 04", "Euclidean Similarity", "Kandidat dibatasi pada klaster sama lalu diurutkan berdasar Euclidean Similarity."),
     ]
     step_cols = st.columns(4, gap="medium")
     for col, (num, title, body) in zip(step_cols, steps):
@@ -1536,7 +1545,7 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
             {"Parameter": "Reduksi Dimensi", "Nilai": f"Truncated SVD ({n_comp_str})"},
             {"Parameter": "Algoritma Utama", "Nilai": "Hierarchical Clustering (Ward Linkage, Euclidean Distance)"},
             {"Parameter": "Jumlah Klaster", "Nilai": f"k = {len(cluster_ids)}"},
-            {"Parameter": "Metrik Rekomendasi", "Nilai": "Euclidean Distance"},
+            {"Parameter": "Metrik Rekomendasi", "Nilai": "Euclidean Similarity (1 - d / sqrt(2))"},
         ]
     )
     safe_dataframe(params_df, hide_index=True)
@@ -1690,7 +1699,11 @@ def render_tab4(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray) -> None:
     row_a = df.iloc[idx_a]
     row_b = df.iloc[idx_b]
 
-    sim_score = float(np.linalg.norm(X[idx_a] - X[idx_b]))
+    if np.all(X_norm[idx_a] == 0) or np.all(X_norm[idx_b] == 0):
+        sim_score = 0.0
+    else:
+        dist = float(np.linalg.norm(X_norm[idx_a] - X_norm[idx_b]))
+        sim_score = float(np.clip(1.0 - (dist / np.sqrt(2.0)), 0.0, 1.0)) * 100.0
     same_cluster = int(row_a["cluster_hc"]) == int(row_b["cluster_hc"])
 
     notes_a_map = {n.lower(): n for n in row_a["notes_list"]}
@@ -1701,7 +1714,7 @@ def render_tab4(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray) -> None:
     shared_notes = [notes_a_map[k] for k in shared_keys]
 
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Euclidean Distance", f"{sim_score:.4f}")    
+    m1.metric("Euclidean Similarity", f"{sim_score:.1f}%")    
     m2.metric("Status Klaster", "Satu Klaster" if same_cluster else "Berbeda Klaster")
     m3.metric("Notes Beririsan", f"{len(shared_notes)} bahan")
     m4.metric("Total Notes Unik", f"{len(notes_a_map) + len(only_b)} bahan")
