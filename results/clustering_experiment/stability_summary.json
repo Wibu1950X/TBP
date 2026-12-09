@@ -1,0 +1,11 @@
+{
+  "ratio": 0.8,
+  "repeats": 20,
+  "sample_size": 1110,
+  "selected_k": 49,
+  "selected_mean_ari": 0.23208917127882836,
+  "selected_std_ari": 0.020419160376211026,
+  "best_stability_k": 2,
+  "best_mean_ari": 0.25480376168609187,
+  "scope": "fixed TF-IDF / SVD representation; clustering only; diagnostic, not a selection criterion"
+}

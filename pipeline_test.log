@@ -1,0 +1,38 @@
+
+=== 01_eda_preprocessing.py ===
+EDA: {'raw_rows': 1479, 'raw_columns': 19, 'duplicate_rows': 0, 'retained_rows': 1388, 'excluded_incomplete_pyramid': 91, 'missing_by_tier_after_cleaning': {'top_notes': 91, 'heart_notes': 91, 'base_notes': 91}}
+
+=== 02_feature_extraction.py ===
+TF-IDF: {'n_samples': 1388, 'n_features': 415, 'sparsity_percent': 97.21884656782751, 'aroma_features': 412, 'standalone_markers': ['top', 'heart', 'base'], 'position_encoded': False}
+
+=== 03_svd_experiment.py ===
+SVD   5: EV=0.0920, rho=0.0708, NN=0.0679, passes=False
+SVD  10: EV=0.1593, rho=0.0307, NN=0.0932, passes=False
+SVD  15: EV=0.2185, rho=0.0193, NN=0.1143, passes=False
+SVD  20: EV=0.2714, rho=0.0144, NN=0.1268, passes=False
+SVD  30: EV=0.3654, rho=0.0108, NN=0.1483, passes=False
+SVD  50: EV=0.5126, rho=0.0413, NN=0.1810, passes=False
+SVD  75: EV=0.6487, rho=0.1168, NN=0.2132, passes=False
+SVD 100: EV=0.7462, rho=0.1911, NN=0.2471, passes=False
+SVD 150: EV=0.8665, rho=0.3866, NN=0.3179, passes=False
+SVD 200: EV=0.9273, rho=0.5988, NN=0.4760, passes=False
+SVD 300: EV=0.9824, rho=0.9032, NN=0.9067, passes=True
+SVD 400: EV=1.0000, rho=1.0000, NN=1.0000, passes=True
+Selected representation: svd 300
+
+=== 04_clustering_experiment.py ===
+k selected: 49; silhouette=0.01146; DBI=3.89419; DBI optimum k=50
+
+=== 05_final_clustering.py ===
+Final model: {'n_samples': 1388, 'representation': 'svd', 'n_features': 300, 'k': 49, 'linkage': 'ward', 'metric': 'euclidean', 'silhouette_score': 0.011458267708091836, 'davies_bouldin_index': 3.894194109583255, 'cut_height': 2.5465069154671363, 'lower_merge_height': 2.543464841458747, 'upper_merge_height': 2.5495489894755257}
+
+=== 06_validation.py ===
+Validation: {'external_reference': 'family', 'n_reference_labels': 14, 'n_reference_samples': 1388, 'ari': 0.02840149197614356, 'nmi': 0.18973112478834614, 'mean_cohesion_distance': 0.8433490522678374, 'mean_competing_centroid_distance': 0.9101869911084312, 'mean_distance_margin': 0.06683793884059372, 'nearest_own_centroid_fraction': 0.8011527377521613, 'negative_silhouette_fraction': 0.48703170028818443}
+
+=== 07_visualization.py ===
+All plots saved: /mnt/data/ScentFinder_415/results/visualizations
+
+=== 08_stability.py ===
+Stability: {'ratio': 0.8, 'repeats': 20, 'sample_size': 1110, 'selected_k': 49, 'selected_mean_ari': 0.23208917127882836, 'selected_std_ari': 0.020419160376211026, 'best_stability_k': 2, 'best_mean_ari': 0.25480376168609187, 'scope': 'fixed TF-IDF / SVD representation; clustering only; diagnostic, not a selection criterion'}
+
+Stages 01–07 completed in original run; stage 08 completed separately after optimizing the cut implementation. Recommendation smoke test passed.

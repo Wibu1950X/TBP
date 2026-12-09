@@ -1,0 +1,12 @@
+{
+  "raw_rows": 1479,
+  "raw_columns": 19,
+  "duplicate_rows": 0,
+  "retained_rows": 1388,
+  "excluded_incomplete_pyramid": 91,
+  "missing_by_tier_after_cleaning": {
+    "top_notes": 91,
+    "heart_notes": 91,
+    "base_notes": 91
+  }
+}

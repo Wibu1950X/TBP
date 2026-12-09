@@ -1,0 +1,13 @@
+{
+  "n_samples": 1388,
+  "representation": "svd",
+  "n_features": 300,
+  "k": 49,
+  "linkage": "ward",
+  "metric": "euclidean",
+  "silhouette_score": 0.011458267708091833,
+  "davies_bouldin_index": 3.894194109583255,
+  "cut_height": 2.5465069154671367,
+  "lower_merge_height": 2.5434648414587473,
+  "upper_merge_height": 2.549548989475526
+}

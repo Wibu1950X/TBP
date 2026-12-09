@@ -1,0 +1,11 @@
+{
+  "k": 49,
+  "silhouette_score": 0.011458267708091833,
+  "davies_bouldin_index": 3.894194109583255,
+  "dbi_best_k": 50,
+  "dbi_best_value": 3.8723497863587215,
+  "extended_range": true,
+  "max_tested_k": 50,
+  "optimum_at_upper_boundary": true,
+  "reason": "Maximize silhouette; DBI breaks exact ties; smaller k breaks remaining ties. DBI and size distribution are supporting diagnostics."
+}

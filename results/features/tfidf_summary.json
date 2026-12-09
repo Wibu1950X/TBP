@@ -1,0 +1,12 @@
+{
+  "n_samples": 1388,
+  "n_features": 415,
+  "sparsity_percent": 97.21884656782751,
+  "aroma_features": 412,
+  "standalone_markers": [
+    "top",
+    "heart",
+    "base"
+  ],
+  "position_encoded": false
+}

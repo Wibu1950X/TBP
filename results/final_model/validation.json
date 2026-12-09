@@ -1,0 +1,12 @@
+{
+  "external_reference": "family",
+  "n_reference_labels": 14,
+  "n_reference_samples": 1388,
+  "ari": 0.02840149197614356,
+  "nmi": 0.18973112478834614,
+  "mean_cohesion_distance": 0.8433490522678374,
+  "mean_competing_centroid_distance": 0.9101869911084313,
+  "mean_distance_margin": 0.06683793884059375,
+  "nearest_own_centroid_fraction": 0.8011527377521613,
+  "negative_silhouette_fraction": 0.48703170028818443
+}

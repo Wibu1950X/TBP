@@ -1,0 +1,20 @@
+{
+  "representation": "svd",
+  "n_components": 300,
+  "explained_variance": 0.9823942934948634,
+  "distance_spearman": 0.9032060126796339,
+  "neighbor_overlap": 0.906700288184438,
+  "relative_distance_error": 0.019685476277667736,
+  "passes_thresholds": true,
+  "selected": true,
+  "reason": "Smallest tested SVD dimension meeting all three predeclared thresholds.",
+  "original_dimensions": 415,
+  "neighbor_count": 10,
+  "distance_tie_rounding_decimals": 12,
+  "original_pairs_at_sqrt2_fraction": 0.0,
+  "thresholds": {
+    "explained_variance": 0.7,
+    "distance_spearman": 0.9,
+    "neighbor_overlap": 0.8
+  }
+}

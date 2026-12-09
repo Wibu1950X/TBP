@@ -1,0 +1,4 @@
+model,k,evaluation_space,silhouette_score,davies_bouldin_index
+selected_representation,49,original_tfidf,0.010486405602421216,3.940591943693344
+no_svd_same_k,49,original_tfidf,0.00687983798567045,3.8184667431782464
+no_svd_best_k,2,original_tfidf,0.010020168577628137,9.197248151188143
