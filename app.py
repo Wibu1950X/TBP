@@ -1,19 +1,23 @@
 """
-ScentFinder — Perfume Dupe & Scent Finder
-Proyek Data Mining — Streamlit App (Dark Encyclopedia UI)
+ScentFinder - Perfume Dupe & Scent Finder
+Proyek Data Mining - Streamlit App (Dark Encyclopedia UI)
 
 Jalankan dengan:
-    streamlit run app.py
+    python -m streamlit run app.py
 
 File yang dibutuhkan (satu folder dengan app.py):
-    - perfumes_clustered.csv
-    - perfumes_tfidf_features.csv
-    - evaluasi_model.csv (opsional, otomatis tampil di Tab 3)
-    - dendrogram_parfum.png / download.png (opsional, otomatis tampil di Tab 3)
+    - perfumes.csv (dataset awal untuk metadata merek, konsentrasi, musim, deskripsi, URL)
+    - hasil_clustering/07_hasil_clustering.csv (dihasilkan otomatis oleh cluster3notes.py)
+    - hasil_clustering/02_matriks_tfidf.csv (dihasilkan otomatis oleh cluster3notes.py)
+    - hasil_clustering/08_evaluasi_k.csv, 10_ringkasan_final.csv, 05_dendrogram.png,
+      11_heatmap_cooccurrence.png, 14_visualisasi_tsne.png,
+      15_visualisasi_tsne_ellipse.png (Modeling Overview)
+    - hasil_clustering/17_label_semua_k.csv, 18_k_terpilih.csv (K Exploration)
 """
 from __future__ import annotations
 
 from pathlib import Path
+from base64 import b64encode
 
 import numpy as np
 import pandas as pd
@@ -23,34 +27,30 @@ import streamlit as st
 # Konfigurasi Halaman
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="ScentFinder — Perfume Dupe & Clustering",
+    page_title="ScentFinder - Perfume Dupe & Clustering",
     page_icon=None,
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-CLUSTERED_PATH = BASE_DIR / "perfumes_clustered.csv"
-TFIDF_PATH = BASE_DIR / "perfumes_tfidf_features.csv"
+RAW_PERFUMES_PATH = BASE_DIR / "perfumes.csv"
+RESULT_DIR = BASE_DIR / "hasil_clustering"
 
-CLUSTER_LABELS = {
-    0: "Klaster 0 — Floral & Musky",
-    1: "Klaster 1 — Woody & Fresh Aromatic",
-    2: "Klaster 2 — Sweet Amber & Woody",
-    3: "Klaster 3 — Warm Spicy, Leather & Oud",
-    4: "Klaster 4 — Fresh Citrus & White Floral",
-}
+CLUSTERED_PATH = RESULT_DIR / "07_hasil_clustering.csv"
+TFIDF_PATH = RESULT_DIR / "02_matriks_tfidf.csv"
+EVAL_K_PATH = RESULT_DIR / "08_evaluasi_k.csv"
+SUMMARY_PATH = RESULT_DIR / "10_ringkasan_final.csv"
+SVD_VAR_PATH = RESULT_DIR / "06_explained_variance_svd.csv"
+EXT_VAL_PATH = RESULT_DIR / "16_validasi_eksternal.csv"
 
-CLUSTER_SHORT = {
-    0: "Floral & Musky",
-    1: "Woody & Aromatic",
-    2: "Sweet Amber & Woody",
-    3: "Spicy, Leather & Oud",
-    4: "Citrus & White Floral",
-}
+# Nomor cluster dinamis; nama aroma lama tidak berlaku setelah k utama berubah.
+CLUSTER_LABELS = {}
+CLUSTER_SHORT = {}
 
 NON_FEATURE_COLUMNS = {
-    "unnamed: 0", "index", "id", "cluster_hc", "cluster", "cluster_km", "cluster_kmeans"
+    "unnamed: 0", "index", "id", "name", "cluster_hc", "cluster",
+    "cluster_km", "cluster_kmeans", "top", "heart", "base"
 }
 
 SMALL_WORDS = {
@@ -71,7 +71,7 @@ TEAL = "#2DD4BF"
 SLATE_BAR = "#475569"
 
 # ---------------------------------------------------------------------------
-# Custom CSS — Fragrantica-Inspired Dark Encyclopedia UI (Zero Emoji)
+# Custom CSS - Fragrantica-Inspired Dark Encyclopedia UI (Zero Emoji)
 # ---------------------------------------------------------------------------
 CSS = """
 <style>
@@ -473,13 +473,14 @@ header[data-testid="stHeader"] {
     margin-bottom: 0.45rem;
 }
 .fr-eq-bars {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 0.4rem;
+    display: flex;
+    gap: 0.35rem;
     align-items: end;
     height: 54px;
 }
 .fr-eq-col {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -676,7 +677,7 @@ header[data-testid="stHeader"] {
     font-variant-numeric: tabular-nums;
 }
 
-/* Pipeline Step Card (Tab 3) */
+/* Pipeline Step Card (Tab 4) */
 .fr-step-card {
     background: #1A1F24;
     border: 1px solid #262D34;
@@ -734,11 +735,26 @@ def safe_dataframe(data: pd.DataFrame, hide_index: bool = True) -> None:
         st.dataframe(data)
 
 
-def safe_image(path: Path, caption: str) -> None:
-    try:
-        st.image(str(path), caption=caption, use_container_width=True)
-    except TypeError:
-        st.image(str(path), caption=caption)
+def safe_image(path: Path, caption: str, width: int = 640) -> None:
+    # Keep the original PNG bytes. CSS controls the displayed size only,
+    # avoiding the server-side resize done by st.image(width=...).
+    image_bytes = path.read_bytes()
+    encoded = b64encode(image_bytes).decode("ascii")
+    st.markdown(
+        f'<div style="width:100%;max-width:{int(width)}px;margin:0 auto;">'
+        f'<img src="data:image/png;base64,{encoded}" alt="{esc(caption)}" '
+        'style="display:block;width:100%;height:auto;border-radius:8px;" />'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+    st.caption(caption)
+    st.download_button(
+        "Unduh PNG resolusi asli",
+        data=image_bytes,
+        file_name=path.name,
+        mime="image/png",
+        key=f"original_png_{path.stem}",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -830,8 +846,22 @@ def section_header(title: str, desc: str = "") -> None:
 # ---------------------------------------------------------------------------
 @cache_data(show_spinner="Memuat data parfum...")
 def load_data():
-    df = pd.read_csv(CLUSTERED_PATH).reset_index(drop=True)
-    feat_raw = pd.read_csv(TFIDF_PATH).select_dtypes(include=[np.number])
+    clust_df = pd.read_csv(CLUSTERED_PATH).reset_index(drop=True)
+    tfidf_raw = pd.read_csv(TFIDF_PATH).reset_index(drop=True)
+
+    # Gabungkan metadata lengkap dari perfumes.csv berdasarkan kolom 'id'
+    if RAW_PERFUMES_PATH.exists():
+        meta_df = pd.read_csv(RAW_PERFUMES_PATH)
+        # Gunakan notes asli untuk tampilan piramida, bukan token hasil preprocessing.
+        clust_df = clust_df.drop(columns=[c for c in ("top_notes", "heart_notes", "base_notes") if c in meta_df.columns], errors="ignore")
+        meta_cols = [c for c in meta_df.columns if c not in clust_df.columns or c == "id"]
+        df = clust_df.merge(meta_df[meta_cols], on="id", how="left", validate="one_to_one")
+    else:
+        df = clust_df.copy()
+
+    # Ambil hanya kolom fitur TF-IDF numerik (tanpa id, name, top, heart, base)
+    tfidf_raw = tfidf_raw.set_index("id", verify_integrity=True).loc[df["id"]].reset_index()
+    feat_raw = tfidf_raw.select_dtypes(include=[np.number])
     keep_cols = [c for c in feat_raw.columns if str(c).strip().lower() not in NON_FEATURE_COLUMNS]
     feat_df = feat_raw[keep_cols].fillna(0.0).reset_index(drop=True)
 
@@ -840,6 +870,13 @@ def load_data():
             df[col] = ""
         df[col] = df[col].fillna("").astype(str).str.strip()
 
+    if "notes" not in df.columns:
+        df["notes"] = (
+            df.get("top_notes", pd.Series([""] * len(df))).fillna("") + ";" +
+            df.get("heart_notes", pd.Series([""] * len(df))).fillna("") + ";" +
+            df.get("base_notes", pd.Series([""] * len(df))).fillna("")
+        )
+
     df["conc_clean"] = df.get("concentration", pd.Series([""] * len(df))).map(clean_conc)
     df["character_list"] = df.get("character", pd.Series([""] * len(df))).map(split_items)
     df["seasons_list"] = df.get("seasons", pd.Series([""] * len(df))).map(split_items)
@@ -847,13 +884,15 @@ def load_data():
     df["top_list"] = df.get("top_notes", pd.Series([""] * len(df))).map(split_items)
     df["heart_list"] = df.get("heart_notes", pd.Series([""] * len(df))).map(split_items)
     df["base_list"] = df.get("base_notes", pd.Series([""] * len(df))).map(split_items)
-    df["notes_list"] = df.get("notes", pd.Series([""] * len(df))).map(split_items)
+    df["notes_list"] = df["notes"].map(split_items)
     df["pop_rank"] = pd.to_numeric(df.get("popularity_rank"), errors="coerce")
-    df["cluster_hc"] = pd.to_numeric(df.get("cluster_hc"), errors="coerce").fillna(-1).astype(int)
+
+    cluster_col = "cluster" if "cluster" in df.columns else "cluster_hc"
+    df["cluster_hc"] = pd.to_numeric(df.get(cluster_col), errors="coerce").fillna(-1).astype(int)
     if "cluster_kmeans" in df.columns:
         df["cluster_kmeans"] = pd.to_numeric(df["cluster_kmeans"], errors="coerce").fillna(-1).astype(int)
 
-    labels = df["name"] + " — " + df["house"]
+    labels = df["name"] + " - " + df["house"]
     dup = labels.duplicated(keep=False)
     id_series = df["id"].astype(str) if "id" in df.columns else df.index.astype(str)
     df["display_label"] = labels.where(~dup, labels + " (#" + id_series + ")")
@@ -920,7 +959,7 @@ def count_distribution(series: pd.Series, is_list: bool, total: int, limit: int 
 
 
 # ---------------------------------------------------------------------------
-# Komponen HTML — Tab 1 (Spotlight, Rekomendasi, Right Encyclopedia Rail)
+# Komponen HTML - Tab 1 (Spotlight, Rekomendasi, Right Encyclopedia Rail)
 # ---------------------------------------------------------------------------
 def build_pyramid_html(row: pd.Series) -> str:
     has_pyramid = bool(row["top_list"] or row["heart_list"] or row["base_list"])
@@ -942,7 +981,7 @@ def build_pyramid_html(row: pd.Series) -> str:
                 f'</div>'
             )
         inner = "".join(rows_html)
-        header = "Fragrance Pyramid (Top · Heart · Base)"
+        header = "Fragrance Pyramid (Top | Heart | Base)"
     else:
         pills = "".join(f'<span class="fr-pill">{esc(n)}</span>' for n in row["notes_list"])
         if not pills:
@@ -970,7 +1009,7 @@ def render_spotlight_card(row: pd.Series) -> None:
         fam = f"{fam} / {sec_fam}"
 
     rank_str = f"Popularity #{int(row['pop_rank'])}" if pd.notna(row["pop_rank"]) else "Unranked"
-    meta_top = f"{row['conc_clean']}  ·  {rank_str}"
+    meta_top = f"{row['conc_clean']}  |  {rank_str}"
     char_str = ", ".join(row["character_list"]) if row["character_list"] else "-"
     season_str = ", ".join(row["seasons_list"]) if row["seasons_list"] else "-"
     time_str = ", ".join(row["times_list"]) if row["times_list"] else "-"
@@ -1208,8 +1247,7 @@ def render_tab1(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, feat_names:
 
         if np.all(X_norm[selected_idx] == 0):
             st.info(
-                "Parfum acuan ini hanya memakai bahan aroma sangat langka yang terfilter saat TF-IDF (min_df=5), "
-                "sehingga skor kemiripannya terbaca 0.0%."
+                "Parfum acuan ini hanya memakai bahan aroma sangat langka sehingga skor kemiripan terbaca 0.0%."
             )
 
         recs, total_cand = get_recommendations(df, X_norm, selected_idx, top_n, f_seasons, f_concs)
@@ -1229,20 +1267,23 @@ def render_tab1(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, feat_names:
 
 
 # ---------------------------------------------------------------------------
-# Tab 2: Cluster Insights
+# Tab 3: Cluster Insights
 # ---------------------------------------------------------------------------
 def render_tab2(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, feat_names: list[str]) -> None:
     cl = df["cluster_hc"].to_numpy()
     cluster_ids = sorted(int(c) for c in np.unique(cl) if c >= 0)
     if not cluster_ids:
-        st.warning("Kolom cluster_hc belum tersedia pada dataset.")
+        st.warning("Kolom cluster belum tersedia pada dataset.")
         return
 
     total_valid = int((cl >= 0).sum())
     counts = {c: int((cl == c).sum()) for c in cluster_ids}
     largest_c = max(counts, key=counts.get)
 
-    section_header("Ringkasan Segmentasi", "Distribusi 5 klaster aroma hasil Hierarchical Clustering (Ward Linkage).")
+    section_header(
+        "Ringkasan Segmentasi",
+        f"Distribusi {len(cluster_ids)} klaster aroma hasil Hierarchical Clustering (Ward Linkage).",
+    )
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Parfum Berklaster", fmt_int(total_valid))
     m2.metric("Jumlah Klaster", len(cluster_ids))
@@ -1385,18 +1426,31 @@ def render_tab2(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, feat_names:
 
 
 # ---------------------------------------------------------------------------
-# Tab 3: Modeling Overview
+# Tab 4: Modeling Overview
 # ---------------------------------------------------------------------------
 def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: Path) -> None:
     cl = df["cluster_hc"].to_numpy()
     cluster_ids = sorted(int(c) for c in np.unique(cl) if c >= 0)
     n_feat = X.shape[1]
 
-    section_header("Alur Pemodelan", "Pipeline ekstraksi fitur, segmentasi klaster, dan sistem rekomendasi.")
+    section_header("Alur Pemodelan", "Pipeline ekstraksi fitur, reduksi dimensi SVD, segmentasi klaster, dan sistem rekomendasi.")
+    from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
+
+    # Cek total explained variance dari file SVD jika tersedia
+    svd_info = "Reduksi dimensi matriks TF-IDF ke 15 komponen utama untuk kepadatan jarak."
+    if SVD_VAR_PATH.exists():
+        try:
+            svd_var_df = pd.read_csv(SVD_VAR_PATH)
+            if "cumulative_explained_variance" in svd_var_df.columns and not svd_var_df.empty:
+                cum_var = float(svd_var_df["cumulative_explained_variance"].iloc[-1]) * 100
+                svd_info = f"Reduksi dimensi ke {len(svd_var_df)} komponen utama (Explained Variance: {cum_var:.1f}%)."
+        except Exception:
+            pass
+
     steps = [
-        ("Tahap 01", "Preprocessing & TF-IDF", f"Notes dipecah per tanda ';' dan disaring min_df=5 menjadi {n_feat} fitur numerik."),
-        ("Tahap 02", "Hierarchical Clustering", "Algoritma utama menggunakan Agglomerative Ward Linkage dengan k=5 klaster."),
-        ("Tahap 03", "Validasi K-Means", "K-Means (k=5) dijalankan sebagai pembanding evaluasi Silhouette & Davies-Bouldin."),
+        ("Tahap 01", "Preprocessing & TF-IDF", f"Notes top/heart/base dibersihkan menjadi {n_feat} fitur aroma TF-IDF."),
+        ("Tahap 02", "Truncated SVD", svd_info),
+        ("Tahap 03", "Hierarchical Clustering", f"Agglomerative Ward Linkage (Euclidean) menghasilkan k={len(cluster_ids)} klaster."),
         ("Tahap 04", "Cosine Recommendation", "Kandidat dibatasi pada klaster sama lalu diurutkan berdasar Cosine Similarity."),
     ]
     step_cols = st.columns(4, gap="medium")
@@ -1464,75 +1518,133 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
         safe_bar_chart(cs_df, color=[TEAL, SLATE_BAR])
 
     st.divider()
-    p_left, p_right = st.columns([1.0, 1.35], gap="large")
-    with p_left:
-        st.markdown("**Konfigurasi Model**")
-        params_df = pd.DataFrame(
-            [
-                {"Parameter": "Dataset Bersih", "Nilai": f"{fmt_int(len(df))} parfum"},
-                {"Parameter": "Ekstraksi Fitur", "Nilai": f"TF-IDF (pemisah ';', min_df=5 -> {n_feat} fitur)"},
-                {"Parameter": "Algoritma Utama", "Nilai": "Hierarchical Clustering (Ward Linkage)"},
-                {"Parameter": "Algoritma Pembanding", "Nilai": "K-Means (n_init=10, random_state=42)"},
-                {"Parameter": "Jumlah Klaster", "Nilai": f"k = {len(cluster_ids)}"},
-                {"Parameter": "Metrik Rekomendasi", "Nilai": "Cosine Similarity (NumPy)"},
-            ]
-        )
-        safe_dataframe(params_df, hide_index=True)
-    with p_right:
-        st.markdown("**Perbandingan Sebaran: Hierarchical vs K-Means**")
-        if "cluster_kmeans" in df.columns and (df["cluster_kmeans"] >= 0).any():
-            sub_ct = df[(df["cluster_hc"] >= 0) & (df["cluster_kmeans"] >= 0)]
-            ct = pd.crosstab(sub_ct["cluster_hc"], sub_ct["cluster_kmeans"])
-            ct.index = [f"HC {i}" for i in ct.index]
-            ct.columns = [f"K-Means {c}" for c in ct.columns]
-            ct["Total"] = ct.sum(axis=1)
-            safe_dataframe(ct.reset_index().rename(columns={"index": "Klaster HC"}), hide_index=True)
-        else:
-            st.info("Kolom cluster_kmeans tidak tersedia pada dataset.")
+    n_comp_str = "15 komponen utama"
+    if SVD_VAR_PATH.exists():
+        try:
+            svd_var_df = pd.read_csv(SVD_VAR_PATH)
+            if not svd_var_df.empty:
+                n_comp_str = f"{len(svd_var_df)} komponen utama"
+        except Exception:
+            pass
 
+    st.markdown("**Konfigurasi Model**")
+    params_df = pd.DataFrame(
+        [
+            {"Parameter": "Dataset Bersih", "Nilai": f"{fmt_int(len(df))} parfum"},
+            {"Parameter": "Ekstraksi Fitur", "Nilai": f"TF-IDF (gabungan top/heart/base notes -> {fmt_int(n_feat)} fitur)"},
+            {"Parameter": "Reduksi Dimensi", "Nilai": f"Truncated SVD ({n_comp_str})"},
+            {"Parameter": "Algoritma Utama", "Nilai": "Hierarchical Clustering (Ward Linkage, Euclidean Distance)"},
+            {"Parameter": "Jumlah Klaster", "Nilai": f"k = {len(cluster_ids)}"},
+            {"Parameter": "Metrik Rekomendasi", "Nilai": "Cosine Similarity (NumPy)"},
+        ]
+    )
+    safe_dataframe(params_df, hide_index=True)
     st.divider()
     section_header(
-        "Evaluasi Notebook & Dendrogram",
-        "Memuat otomatis evaluasi_model.csv dan gambar dendrogram dari folder aplikasi.",
+        "Evaluasi & Visualisasi Hasil Clustering (cluster3notes.py)",
     )
 
-    eval_path = base_dir / "evaluasi_model.csv"
-    img_path = next(
-        (base_dir / name for name in ("dendrogram_parfum.png", "download.png") if (base_dir / name).exists()),
-        None,
-    )
-
-    if eval_path.exists():
+    if SUMMARY_PATH.exists():
         try:
-            ev_df = pd.read_csv(eval_path)
-            st.markdown("**Tabel Komparasi Silhouette Score & Davies-Bouldin Index**")
+            sum_df = pd.read_csv(SUMMARY_PATH)
+            st.markdown("**Ringkasan Model Final**")
+            safe_dataframe(sum_df, hide_index=True)
+        except Exception:
+            st.warning("File 10_ringkasan_final.csv ditemukan tetapi gagal dibaca.")
+
+    if EVAL_K_PATH.exists():
+        try:
+            ev_df = pd.read_csv(EVAL_K_PATH)
+            st.markdown("**Evaluasi Rentang Jumlah Klaster**")
             safe_dataframe(ev_df, hide_index=True)
 
-            k_col = ev_df.columns[0]
-            if {"Silhouette HC", "Silhouette K-Means", "DBI HC", "DBI K-Means"}.issubset(ev_df.columns):
-                ev_indexed = ev_df.set_index(k_col)
+            if {"k_target", "silhouette_score", "davies_bouldin_index"}.issubset(ev_df.columns):
+                ev_indexed = ev_df.set_index("k_target")
                 ev_indexed.index = [f"k={x}" for x in ev_indexed.index]
                 ec1, ec2 = st.columns(2, gap="large")
                 with ec1:
-                    st.markdown("**Silhouette Score (Semakin tinggi semakin baik)**")
-                    safe_bar_chart(ev_indexed[["Silhouette HC", "Silhouette K-Means"]], color=[TEAL, SLATE_BAR])
+                    st.markdown("**Silhouette Score per k**")
+                    safe_bar_chart(ev_indexed[["silhouette_score"]], color=TEAL)
                 with ec2:
-                    st.markdown("**Davies-Bouldin Index (Semakin rendah semakin baik)**")
-                    safe_bar_chart(ev_indexed[["DBI HC", "DBI K-Means"]], color=[TEAL, SLATE_BAR])
+                    st.markdown("**Davies-Bouldin Index per k**")
+                    safe_bar_chart(ev_indexed[["davies_bouldin_index"]], color="#38BDF8")
         except Exception:
-            st.warning("File evaluasi_model.csv ditemukan tetapi gagal dibaca.")
+            st.warning("File 08_evaluasi_k.csv ditemukan tetapi gagal dibaca.")
     else:
-        st.info("File evaluasi_model.csv belum diletakkan di folder proyek. Salin dari output Anggota 2 agar tabel komparasi muncul di sini.")
+        st.info("File hasil_clustering/08_evaluasi_k.csv belum ditemukan. Jalankan `python cluster3notes.py` terlebih dahulu.")
 
-    if img_path is not None:
-        st.markdown("**Visualisasi Dendrogram (Hierarchical Clustering)**")
-        safe_image(img_path, caption="Dendrogram Hierarchical Clustering (Ward Linkage, Top 30 Cabang Utama)")
+    st.divider()
+    section_header(
+        "Evaluasi Eksternal (Validasi terhadap Label Asli Dataset)",
+        "Membandingkan hasil klaster berbasis notes dengan label kategori 'family' dan 'character' asli.",
+    )
+
+    valid_fam = df[(df["cluster_hc"] >= 0) & (df["family"].str.strip() != "")]
+    if not valid_fam.empty:
+        ari_val = adjusted_rand_score(valid_fam["family"], valid_fam["cluster_hc"])
+        nmi_val = normalized_mutual_info_score(valid_fam["family"], valid_fam["cluster_hc"])
+        n_fam = valid_fam["family"].nunique()
+
+        e1, e2, e3 = st.columns(3)
+        e1.metric("Adjusted Rand Index (ARI)", f"{ari_val:.4f}")
+        e2.metric("Normalized Mutual Info (NMI)", f"{nmi_val:.4f}")
+        e3.metric("Kategori Family Unik", f"{n_fam} kategori (vs {len(cluster_ids)} klaster)")
+
+    if EXT_VAL_PATH.exists():
+        try:
+            ext_df = pd.read_csv(EXT_VAL_PATH)
+            st.markdown("**Profil Validasi Eksternal per Klaster (`hasil_clustering/16_validasi_eksternal.csv`)**")
+            safe_dataframe(ext_df, hide_index=True)
+        except Exception:
+            st.warning("File 16_validasi_eksternal.csv ditemukan tetapi gagal dibaca.")
     else:
-        st.info("Gambar dendrogram (dendrogram_parfum.png atau download.png) belum ditemukan di folder proyek.")
+        st.info("File hasil_clustering/16_validasi_eksternal.csv belum ditemukan.")
+
+    st.divider()
+    section_header(
+        "Visualisasi Hasil Clustering",
+        f"Perbandingan visualisasi t-SNE, dendrogram, dan heatmap pada model utama (k={len(cluster_ids)}).",
+    )
+
+    # Dua versi t-SNE memakai koordinat dan label cluster utama yang sama.
+    # Ukuran gambar dibatasi agar tidak memenuhi seluruh lebar halaman.
+    visualizations = [
+        (
+            "Visualisasi t-SNE (Tanpa Elips)",
+            "14_visualisasi_tsne.png",
+            "2D Visualization of Hierarchical Clustering using t-SNE",
+        ),
+        (
+            "Visualisasi t-SNE (Dengan Elips)",
+            "15_visualisasi_tsne_ellipse.png",
+            "2D t-SNE Visualization with Covariance Ellipses",
+        ),
+        (
+            "Visualisasi Dendrogram (Hierarchical Clustering)",
+            "05_dendrogram.png",
+            "Dendrogram Hierarchical Clustering - Ward Linkage",
+        ),
+        (
+            "Heatmap Co-occurrence Fragrance Notes (Top 25)",
+            "11_heatmap_cooccurrence.png",
+            "Heatmap Co-occurrence of Fragrance Notes",
+        ),
+    ]
+
+    for start in (0, 2):
+        cols = st.columns(2, gap="large")
+        for col, (title, filename, caption) in zip(cols, visualizations[start:start + 2]):
+            with col:
+                st.markdown(f"**{title}**")
+                image_path = RESULT_DIR / filename
+                if image_path.exists():
+                    safe_image(image_path, caption=caption, width=640)
+                else:
+                    st.info(f"Gambar hasil_clustering/{filename} belum ditemukan. Jalankan cluster3notes.py.")
 
 
 # ---------------------------------------------------------------------------
-# Tab 4: Compare Perfumes (Side-by-Side Comparison Tool)
+# Tab 5: Compare Perfumes (Side-by-Side Comparison Tool)
 # ---------------------------------------------------------------------------
 def render_tab4(df: pd.DataFrame, X_norm: np.ndarray) -> None:
     section_header(
@@ -1619,22 +1731,168 @@ def render_tab4(df: pd.DataFrame, X_norm: np.ndarray) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Tab 2: K Exploration (independen dari model final)
+# ---------------------------------------------------------------------------
+@cache_data(show_spinner=False)
+def load_k_exploration():
+    evaluations = pd.read_csv(EVAL_K_PATH)
+    selected = pd.read_csv(RESULT_DIR / "18_k_terpilih.csv")
+    all_labels = pd.read_csv(RESULT_DIR / "17_label_semua_k.csv").set_index("id", verify_integrity=True)
+    coords = pd.read_csv(RESULT_DIR / "13_koordinat_tsne.csv").set_index("id", verify_integrity=True)
+    z = pd.read_csv(RESULT_DIR / "04_linkage_matrix.csv").to_numpy(dtype=float)
+    return evaluations, selected, all_labels, coords, z
+
+
+def plot_k_tsne(ax, xy, labels, title):
+    import matplotlib.pyplot as plt
+    colors = plt.get_cmap("tab20")
+    for i, c in enumerate(sorted(np.unique(labels))):
+        mask = labels == c
+        ax.scatter(xy[mask, 0], xy[mask, 1], s=11, alpha=0.65,
+                   color=colors(i), label=f"C{c}")
+    ax.set_title(title)
+    ax.set_xlabel("t-SNE 1")
+    ax.set_ylabel("t-SNE 2")
+    ax.legend(loc="best", fontsize=7, ncol=2 if len(np.unique(labels)) > 7 else 1)
+    ax.grid(alpha=0.15)
+
+
+def render_k_exploration(df, X, feat_names):
+    import matplotlib.pyplot as plt
+    from scipy.cluster.hierarchy import dendrogram, fcluster
+    section_header("K Exploration", "Eksplorasi k = 2-14")
+    try:
+        ev, chosen, all_labels, coords, z = load_k_exploration()
+        # Semua label dan koordinat diurutkan menurut id yang sama dengan matriks fitur.
+        if not all_labels.index.equals(coords.index) or len(z) != len(all_labels) - 1:
+            raise ValueError("Urutan ID atau ukuran linkage tidak konsisten.")
+        if len(df) != len(all_labels) or not df["id"].is_unique:
+            raise ValueError("Jumlah atau ID parfum tidak sesuai.")
+        labels_aligned = all_labels.loc[df["id"]]
+        xy = coords.loc[df["id"], ["tsne_1", "tsne_2"]].to_numpy()
+        main_k = int(chosen.loc[chosen["role"] == "Main Cluster", "k_target"].iloc[0])
+        if not np.array_equal(labels_aligned[f"k_{main_k}"].to_numpy(), df["cluster_hc"].to_numpy()):
+            raise ValueError("Label utama tidak konsisten. Regenerasi semua output bersama-sama.")
+    except (OSError, ValueError, KeyError, IndexError) as exc:
+        st.warning(f"Data K Exploration belum siap: {exc}. Jalankan python cluster3notes.py, lalu mulai ulang Streamlit.")
+        return
+
+    cards = st.columns(3)
+    for col, (_, r) in zip(cards, chosen.iterrows()):
+        with col:
+            st.metric(str(r["role"]), f"k = {int(r['k_target'])}")
+            st.caption(f"Silhouette: {r['silhouette_score']:.5f} | DBI: {r['davies_bouldin_index']:.5f}")
+            st.caption(f"Porsi cluster terkecil - terbesar: {r['min_cluster_pct']:.1f} - {r['max_cluster_pct']:.1f}%")
+    st.info("K utama: 4-7 cluster yang masing-masing berisi 5-40% data. Pada penelitian ini, satu representasi klaster dipilih berdasarkan jumlah peringkat Silhouette (tinggi) dan DBI (rendah). Jika ada beberapa k dengan peringkat yang sama, dipilih k terkecil.")
+    st.caption("Silhouette dan DBI dihitung pada ruang SVD 15 dimensi.")
+    with st.expander("Hasil evaluasi seluruh k", expanded=False):
+        safe_dataframe(ev.round(5), hide_index=True)
+        e1, e2 = st.columns(2)
+        with e1:
+            st.markdown("**Silhouette Score per k (lebih tinggi lebih baik)**")
+            st.line_chart(ev.set_index("k_target")[["silhouette_score"]])
+        with e2:
+            st.markdown("**Davies-Bouldin Index per k (lebih rendah lebih baik)**")
+            st.line_chart(ev.set_index("k_target")[["davies_bouldin_index"]])
+        st.download_button("Unduh evaluasi k", ev.to_csv(index=False).encode("utf-8"), "evaluasi_k_2_14.csv", "text/csv")
+
+    if st.checkbox("Bandingkan t-SNE ketiga kandidat", key="k_compare_tsne"):
+        fig, axes = plt.subplots(1, len(chosen), figsize=(16, 5), sharex=True, sharey=True)
+        for ax, (_, r) in zip(np.atleast_1d(axes), chosen.iterrows()):
+            kk = int(r["k_target"])
+            plot_k_tsne(ax, xy, labels_aligned[f"k_{kk}"].to_numpy(), f"{r['role']} (k={kk})")
+        fig.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+        st.caption("Koordinat t-SNE identik; hanya label dan warna yang berubah. Nomor/warna cluster tidak selalu menunjukkan identitas yang sama antar-k.")
+
+    st.divider()
+    options = ev["k_target"].astype(int).tolist()
+    k = st.selectbox("Pilih jumlah cluster (k)", options, index=options.index(main_k), key="k_explore_value")
+    labels = labels_aligned[f"k_{k}"].to_numpy(dtype=int)
+    row = ev.loc[ev["k_target"] == k].iloc[0]
+    ids, counts = np.unique(labels, return_counts=True)
+    a, b, c, d = st.columns(4)
+    a.metric("Cluster terbentuk", len(ids))
+    b.metric("Silhouette Score", f"{row['silhouette_score']:.5f}")
+    c.metric("Davies-Bouldin Index", f"{row['davies_bouldin_index']:.5f}")
+    d.metric("Total parfum", fmt_int(len(labels)))
+    dist = pd.DataFrame({"Cluster": [f"Cluster {i}" for i in ids], "Jumlah": counts, "Porsi (%)": (counts / len(labels) * 100).round(2)})
+    section_header("Distribusi dan profil cluster", f"Hasil eksplorasi k={k}")
+    left, right = st.columns([1, 2])
+    with left:
+        safe_bar_chart(dist.set_index("Cluster")[["Jumlah"]], color=TEAL)
+    profiles = []
+    for cid, n in zip(ids, counts):
+        mask = labels == cid
+        sub = df.loc[mask]
+        means = X[mask].mean(axis=0)
+        ix = np.argsort(-means)[:5]
+        top_notes = ", ".join(feat_names[i] for i in ix if means[i] > 0)
+        fam = count_distribution(sub["family"], False, len(sub), 3)
+        chars = count_distribution(sub["character_list"], True, len(sub), 3)
+        profiles.append({"Cluster": int(cid), "Jumlah": int(n), "Porsi (%)": round(n / len(labels) * 100, 2),
+                         "Top 5 notes (TF-IDF)": top_notes,
+                         "Top family": ", ".join(f"{v} ({p:.1f}%)" for v, p in fam.items()),
+                         "Top character": ", ".join(f"{v} ({p:.1f}%)" for v, p in chars.items())})
+    with right:
+        safe_dataframe(pd.DataFrame(profiles), hide_index=True)
+    st.divider()
+    p1, p2 = st.columns(2)
+    with p1:
+        st.markdown("**Visualisasi t-SNE**")
+        fig, ax = plt.subplots(figsize=(7, 5))
+        plot_k_tsne(ax, xy, labels, f"k={k} | {len(ids)} cluster")
+        fig.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+    with p2:
+        st.markdown("**Dendrogram dan batas pemotongan**")
+        fig, ax = plt.subplots(figsize=(9, 5))
+        lower, upper = z[-k, 2], z[-k+1, 2]
+        threshold = (lower + upper) / 2
+        dendrogram(z, ax=ax, truncate_mode="lastp", p=30, leaf_rotation=90,
+                   leaf_font_size=7, color_threshold=threshold, above_threshold_color="#64748B")
+        ax.axhline(threshold, color="#E11D48", linestyle="--", label=f"Cut = {threshold:.3f}")
+        ax.set_ylabel("Ward distance")
+        ax.set_title(f"Dendrogram k={k}")
+        ax.legend(fontsize=8)
+        fig.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+        if lower == upper:
+            st.caption("Jarak penggabungan seri: garis potong dapat tidak mewakili target k secara unik.")
+        else:
+            st.caption("Dendrogram diringkas menjadi 30 daun. Warna dendrogram tidak dipetakan ke nomor cluster t-SNE.")
+    st.divider()
+    section_header("Anggota cluster", "Cari parfum dan unduh daftar anggota hasil eksplorasi.")
+    sel = st.selectbox("Pilih cluster", [int(i) for i in ids], format_func=lambda i: f"Cluster {i}", key="k_explore_cluster")
+    members = df.loc[labels == sel, ["id", "name", "house", "family", "conc_clean", "notes"]].copy()
+    query = st.text_input("Cari nama parfum atau merek", key="k_explore_search").strip()
+    if query:
+        members = members[members["name"].str.contains(query, case=False, regex=False) | members["house"].str.contains(query, case=False, regex=False)]
+    st.caption(f"{len(members)} parfum ditampilkan")
+    safe_dataframe(members, hide_index=True)
+    st.download_button("Unduh daftar anggota", members.to_csv(index=False).encode("utf-8"), f"anggota_k{k}_cluster{sel}.csv", "text/csv")
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 def main() -> None:
-    missing = [p.name for p in (CLUSTERED_PATH, TFIDF_PATH) if not p.exists()]
+    missing = [str(p.relative_to(BASE_DIR)) for p in (CLUSTERED_PATH, TFIDF_PATH) if not p.exists()]
     if missing:
         st.error(
-            f"File dataset tidak ditemukan: {', '.join(missing)}. "
-            "Letakkan di folder yang sama dengan app.py."
+            f"File hasil clustering tidak ditemukan: {', '.join(missing)}. "
+            "Jalankan `python cluster3notes.py` terlebih dahulu agar folder `hasil_clustering` terbentuk."
         )
         st.stop()
 
     df, X, X_norm, feat_names = load_data()
     if len(df) != X.shape[0]:
         st.error(
-            f"Jumlah baris tidak sejajar: perfumes_clustered.csv ({len(df)}) != "
-            f"perfumes_tfidf_features.csv ({X.shape[0]})."
+            f"Jumlah baris tidak sejajar: 07_hasil_clustering.csv ({len(df)}) != "
+            f"02_matriks_tfidf.csv ({X.shape[0]})."
         )
         st.stop()
 
@@ -1659,11 +1917,13 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    tab1, tab2, tab3, tab4 = st.tabs(
-        ["Dupe Finder", "Cluster Insights", "Modeling Overview", "Compare Perfumes"]
+    tab1, tab_k, tab2, tab3, tab4 = st.tabs(
+        ["Dupe Finder", "K Exploration", "Cluster Insights", "Modeling Overview", "Compare Perfumes"]
     )
     with tab1:
         render_tab1(df, X, X_norm, feat_names)
+    with tab_k:
+        render_k_exploration(df, X, feat_names)
     with tab2:
         render_tab2(df, X, X_norm, feat_names)
     with tab3:
