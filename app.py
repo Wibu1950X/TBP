@@ -9,6 +9,7 @@ File yang dibutuhkan (satu folder dengan app.py):
     - perfumes.csv (dataset awal untuk metadata merek, konsentrasi, musim, deskripsi, URL)
     - hasil_clustering/07_hasil_clustering.csv (dihasilkan otomatis oleh cluster3notes.py)
     - hasil_clustering/02_matriks_tfidf.csv (dihasilkan otomatis oleh cluster3notes.py)
+    - hasil_clustering/06_explained_variance_svd.csv (dihasilkan otomatis oleh cluster3notes.py)
     - hasil_clustering/08_evaluasi_k.csv, 08_ringkasan_final.csv, 05_dendrogram.png,
       11_heatmap_cooccurrence.png, 14_visualisasi_tsne.png (otomatis tampil di Tab 3)
 """
@@ -38,16 +39,16 @@ RESULT_DIR = BASE_DIR / "hasil_clustering"
 CLUSTERED_PATH = RESULT_DIR / "07_hasil_clustering.csv"
 TFIDF_PATH = RESULT_DIR / "02_matriks_tfidf.csv"
 EVAL_K_PATH = RESULT_DIR / "08_evaluasi_k.csv"
-SUMMARY_PATH = RESULT_DIR / "08_ringkasan_final.csv"
-SVD_VAR_PATH = RESULT_DIR / "04_explained_variance_svd.csv"
+SUMMARY_PATH = RESULT_DIR / "10_ringkasan_final.csv"
+SVD_VAR_PATH = RESULT_DIR / "06_explained_variance_svd.csv"
 EXT_VAL_PATH = RESULT_DIR / "16_validasi_eksternal.csv"
 
 CLUSTER_LABELS = {
-    1: "Klaster 1 ",
-    2: "Klaster 2 ",
-    3: "Klaster 3 ",
-    4: "Klaster 4 ",
-    5: "Klaster 5 ",
+    1: "Klaster 1",
+    2: "Klaster 2",
+    3: "Klaster 3",
+    4: "Klaster 4",
+    5: "Klaster 5",
 }
 
 CLUSTER_SHORT = {
@@ -843,6 +844,8 @@ def section_header(title: str, desc: str = "") -> None:
 def load_data():
     clust_df = pd.read_csv(CLUSTERED_PATH).reset_index(drop=True)
     tfidf_raw = pd.read_csv(TFIDF_PATH).reset_index(drop=True)
+    if "id" in clust_df.columns and "id" in tfidf_raw.columns:
+        tfidf_raw = tfidf_raw.set_index("id").reindex(clust_df["id"]).reset_index()
 
     # Gabungkan metadata lengkap dari perfumes.csv berdasarkan kolom 'id'
     if RAW_PERFUMES_PATH.exists():
@@ -932,12 +935,7 @@ def get_recommendations(
     if len(candidates) == 0:
         return [], 0
 
-    if np.all(X_norm[ref_idx] == 0):
-        scores = np.zeros(len(candidates), dtype=np.float64)
-    else:
-        dists = np.linalg.norm(X_norm[candidates] - X_norm[ref_idx], axis=1)
-        cand_zero = np.all(X_norm[candidates] == 0, axis=1)
-        scores = np.where(cand_zero, 0.0, np.clip(1.0 - (dists / np.sqrt(2.0)), 0.0, 1.0))
+    scores = np.clip(X_norm[candidates] @ X_norm[ref_idx], 0.0, 1.0)
     order = np.argsort(-scores)[:top_n]
     return [(int(candidates[i]), float(scores[i])) for i in order], len(candidates)
 
@@ -1156,11 +1154,7 @@ def render_right_rail(
 
     pop_items = []
     for idx, r in ranked.iterrows():
-        if np.all(X_norm[ref_idx] == 0) or np.all(X_norm[idx] == 0):
-            sim_val = 0.0
-        else:
-            dist = float(np.linalg.norm(X_norm[idx] - X_norm[ref_idx]))
-            sim_val = float(np.clip(1.0 - (dist / np.sqrt(2.0)), 0.0, 1.0)) * 100.0
+        sim_val = float(np.clip(X_norm[idx] @ X_norm[ref_idx], 0.0, 1.0)) * 100.0
         rk = f"#{int(r['pop_rank'])}" if pd.notna(r["pop_rank"]) else "-"
         pop_items.append(
             '<div class="fr-pop-item">'
@@ -1244,7 +1238,7 @@ def render_tab1(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, feat_names:
 
         section_header(
             "Recommended Alternatives (Dupe Finder)",
-            "Parfum dalam klaster hierarkis yang sama, diurutkan berdasarkan Euclidean Similarity fitur TF-IDF.",
+            "Parfum dalam klaster hierarkis yang sama, diurutkan berdasarkan Cosine Similarity fitur TF-IDF.",
         )
 
         f1, f2, f3 = st.columns([1.0, 1.15, 1.15])
@@ -1461,7 +1455,7 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
         ("Tahap 01", "Preprocessing & TF-IDF", f"Notes top/heart/base dibersihkan menjadi {n_feat} fitur aroma TF-IDF."),
         ("Tahap 02", "Truncated SVD", svd_info),
         ("Tahap 03", "Hierarchical Clustering", f"Agglomerative Ward Linkage (Euclidean) menghasilkan k={len(cluster_ids)} klaster."),
-        ("Tahap 04", "Euclidean Similarity", "Kandidat dibatasi pada klaster sama lalu diurutkan berdasar Euclidean Similarity."),
+        ("Tahap 04", "Cosine Similarity", "Kandidat dibatasi pada klaster sama lalu diurutkan berdasar Cosine Similarity."),
     ]
     step_cols = st.columns(4, gap="medium")
     for col, (num, title, body) in zip(step_cols, steps):
@@ -1545,7 +1539,7 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
             {"Parameter": "Reduksi Dimensi", "Nilai": f"Truncated SVD ({n_comp_str})"},
             {"Parameter": "Algoritma Utama", "Nilai": "Hierarchical Clustering (Ward Linkage, Euclidean Distance)"},
             {"Parameter": "Jumlah Klaster", "Nilai": f"k = {len(cluster_ids)}"},
-            {"Parameter": "Metrik Rekomendasi", "Nilai": "Euclidean Similarity (1 - d / sqrt(2))"},
+            {"Parameter": "Metrik Rekomendasi", "Nilai": "Cosine Similarity"},
         ]
     )
     safe_dataframe(params_df, hide_index=True)
@@ -1633,20 +1627,33 @@ def render_tab3(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray, base_dir: P
         st.info("File hasil_clustering/16_validasi_eksternal.csv belum ditemukan.")
 
     tsne_path = RESULT_DIR / "14_visualisasi_tsne.png"
+    tsne_ellipse_path = RESULT_DIR / "15_visualisasi_tsne_ellipse.png"
     dendro_path = RESULT_DIR / "05_dendrogram.png"
     heatmap_path = RESULT_DIR / "11_heatmap_cooccurrence.png"
 
-    if tsne_path.exists():
-        st.markdown("**Visualisasi Persebaran Klaster 2D (t-SNE)**")
-        _, img_col, _ = st.columns([0.22, 0.56, 0.22])
-        with img_col:
-            safe_image(tsne_path, caption="2D Visualization of Hierarchical Clustering using t-SNE (hasil_clustering/14_visualisasi_tsne.png)")
-    else:
-        st.info("Gambar t-SNE (hasil_clustering/14_visualisasi_tsne.png) belum ditemukan.")
+    st.markdown("**Visualisasi Persebaran Klaster 2D (t-SNE)**")
+    col_tsne1, col_tsne2 = st.columns(2, gap="large")
+    with col_tsne1:
+        if tsne_path.exists():
+            safe_image(
+                tsne_path,
+                caption="t-SNE Standar (hasil_clustering/14_visualisasi_tsne.png)",
+            )
+        else:
+            st.info("Gambar hasil_clustering/14_visualisasi_tsne.png belum ditemukan.")
+
+    with col_tsne2:
+        if tsne_ellipse_path.exists():
+            safe_image(
+                tsne_ellipse_path,
+                caption="t-SNE dengan Confidence Ellipse (hasil_clustering/15_visualisasi_tsne_ellipse.png)",
+            )
+        else:
+            st.info("Gambar hasil_clustering/15_visualisasi_tsne_ellipse.png belum ditemukan.")
 
     if dendro_path.exists():
         st.markdown("**Visualisasi Dendrogram (Hierarchical Clustering)**")
-        _, img_col, _ = st.columns([0.22, 0.56, 0.22])
+        _, img_col, _ = st.columns([0.12, 0.76, 0.12])
         with img_col:
             safe_image(dendro_path, caption="Dendrogram Hierarchical Clustering — Ward Linkage (hasil_clustering/05_dendrogram.png)")
     else:
@@ -1699,11 +1706,7 @@ def render_tab4(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray) -> None:
     row_a = df.iloc[idx_a]
     row_b = df.iloc[idx_b]
 
-    if np.all(X_norm[idx_a] == 0) or np.all(X_norm[idx_b] == 0):
-        sim_score = 0.0
-    else:
-        dist = float(np.linalg.norm(X_norm[idx_a] - X_norm[idx_b]))
-        sim_score = float(np.clip(1.0 - (dist / np.sqrt(2.0)), 0.0, 1.0)) * 100.0
+    sim_score = float(np.clip(X_norm[idx_a] @ X_norm[idx_b], 0.0, 1.0)) * 100.0
     same_cluster = int(row_a["cluster_hc"]) == int(row_b["cluster_hc"])
 
     notes_a_map = {n.lower(): n for n in row_a["notes_list"]}
@@ -1713,8 +1716,8 @@ def render_tab4(df: pd.DataFrame, X: np.ndarray, X_norm: np.ndarray) -> None:
     only_b = [notes_b_map[k] for k in notes_b_map if k not in notes_a_map]
     shared_notes = [notes_a_map[k] for k in shared_keys]
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Euclidean Similarity", f"{sim_score:.1f}%")    
+    m1, m2, m3, m4 = st.columns(4)    
+    m1.metric("Cosine Similarity", f"{sim_score:.1f}%")
     m2.metric("Status Klaster", "Satu Klaster" if same_cluster else "Berbeda Klaster")
     m3.metric("Notes Beririsan", f"{len(shared_notes)} bahan")
     m4.metric("Total Notes Unik", f"{len(notes_a_map) + len(only_b)} bahan")
