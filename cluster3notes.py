@@ -768,6 +768,10 @@ print(f"Jumlah kategori Family unik di dataset : {jumlah_family_unik} kategori (
 print(f"Adjusted Rand Index (ARI) vs Family    : {ari:.4f}")
 print(f"Normalized Mutual Info (NMI) vs Family : {nmi:.4f}")
 
+# Menyiapkan fitur TF-IDF untuk profil aroma
+fitur_only = tfidf_df.drop(columns=["id", "name"]).copy()
+fitur_only["cluster"] = data["cluster"]
+
 # Ringkasan rapi per cluster (Notes + Family + Character + Persentase)
 ringkasan_validasi = []
 
