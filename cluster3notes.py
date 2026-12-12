@@ -627,20 +627,20 @@ tsne_df.to_csv(
 
 
 # Membuat scatter plot
-plt.figure(figsize=(12, 9))
+fig, ax = plt.subplots(figsize=(7, 5.4))
+cmap = plt.get_cmap("tab20")
 
-for cluster_id in sorted(
-    np.unique(labels_final)
-):
+ids, sizes = np.unique(labels_final, return_counts=True)
+n_max = sizes.max()
 
-    mask = labels_final == cluster_id
-
-    plt.scatter(
-        X_tsne[mask, 0],
-        X_tsne[mask, 1],
-        label=f"Cluster {cluster_id}",
-        alpha=0.7,
-        s=20
+for i, (cid, n) in enumerate(zip(ids, sizes)):
+    mask = labels_final == cid
+    ax.scatter(
+        X_tsne[mask, 0], X_tsne[mask, 1],
+        s=16, linewidths=0,
+        alpha=0.5 if n == n_max else 0.8,       
+        zorder=2 + (1 - n / n_max),             
+        color=cmap(i), label=f"Cluster {cid}"
     )
 
 
@@ -682,110 +682,58 @@ print("\nVisualisasi t-SNE berhasil dibuat.")
 
 from matplotlib.patches import Ellipse
 from scipy.stats import chi2
+from sklearn.covariance import MinCovDet
 
+fig, ax = plt.subplots(figsize=(7, 5.4))
+cmap = plt.get_cmap("tab20")
 
-# Membuat figure
-fig, ax = plt.subplots(figsize=(12, 9))
-
-# Menentukan tingkat cakupan ellipse
 confidence_level = 0.85
+chi_scale = chi2.ppf(confidence_level, df=2)
 
-# Faktor skala berdasarkan distribusi Chi-Square
-scale = np.sqrt(
-    chi2.ppf(confidence_level, df=2)
-)
+ids, sizes = np.unique(labels_final, return_counts=True)
+n_max = sizes.max()
 
+for i, (cid, n) in enumerate(zip(ids, sizes)):
+    pts = X_tsne[labels_final == cid]
+    color = cmap(i)                              
 
-for cluster_id in sorted(np.unique(labels_final)):
-
-    # Mengambil data berdasarkan cluster
-    mask = labels_final == cluster_id
-
-    cluster_points = X_tsne[mask]
-
-    # Mengambil koordinat X dan Y
-    x = cluster_points[:, 0]
-    y = cluster_points[:, 1]
-
-    # Membuat scatter plot
-    scatter = ax.scatter(
-        x,
-        y,
-        label=f"Cluster {cluster_id}",
-        alpha=0.7,
-        s=20
+    ax.scatter(
+        pts[:, 0], pts[:, 1],
+        s=16, linewidths=0,
+        alpha=0.5 if n == n_max else 0.8,
+        zorder=2 + (1 - n / n_max),
+        color=color, label=f"Cluster {cid}"
     )
 
-    # Mengambil warna cluster
-    color = scatter.get_facecolor()[0][:3]
-
-    # Ellipse membutuhkan minimal 3 titik
-    if len(cluster_points) < 3:
+    if n < 5:
         continue
 
-    # Menghitung pusat cluster
-    center = np.mean(
-        cluster_points,
-        axis=0
-    )
+    try:
+        mcd = MinCovDet(support_fraction=0.8, random_state=RANDOM_STATE).fit(pts)
+        center, cov = mcd.location_, mcd.covariance_
+    except ValueError:                           # fallback kalau MCD gagal
+        center, cov = pts.mean(axis=0), np.cov(pts, rowvar=False)
 
-    # Menghitung matriks covariance
-    covariance = np.cov(
-        cluster_points,
-        rowvar=False
-    )
-
-    # Menghitung eigenvalue dan eigenvector
-    eigenvalues, eigenvectors = np.linalg.eigh(
-        covariance
-    )
-
-    # Mengurutkan eigenvalue dari terbesar
-    order = eigenvalues.argsort()[::-1]
-
-    eigenvalues = eigenvalues[order]
-    eigenvectors = eigenvectors[:, order]
-
-    # Menghindari nilai negatif akibat pembulatan numerik
-    eigenvalues = np.maximum(eigenvalues, 0)
-
-    # Melewati cluster dengan sebaran yang degenerat
-    if eigenvalues[1] <= 0:
+    vals, vecs = np.linalg.eigh(cov)
+    order = vals.argsort()[::-1]
+    vals, vecs = vals[order], vecs[:, order]
+    vals = np.maximum(vals, 0)
+    if vals[1] <= 0:
         continue
 
-    # Menghitung sudut kemiringan ellipse
-    angle = np.degrees(
-        np.arctan2(
-            eigenvectors[1, 0],
-            eigenvectors[0, 0]
-        )
-    )
+    angle = np.degrees(np.arctan2(vecs[1, 0], vecs[0, 0]))
+    width, height = 2 * np.sqrt(vals * chi_scale)
 
-    # Menghitung lebar dan tinggi ellipse
-    width, height = (
-        2 * scale * np.sqrt(eigenvalues)
-    )
-
-    # Membuat covariance ellipse
-    ellipse = Ellipse(
-        xy=center,
-        width=width,
-        height=height,
-        angle=angle,
-        edgecolor=color,
-        facecolor=(*color, 0.10),
-        linewidth=2,
-        linestyle="--",
-        zorder=1
-    )
-
-    # Menambahkan ellipse ke grafik
-    ax.add_patch(ellipse)
+    ax.add_patch(Ellipse(
+        xy=center, width=width, height=height, angle=angle,
+        edgecolor=color, facecolor=(*color[:3], 0.12),
+        linewidth=1.8, linestyle="--", zorder=1
+    ))
 
 
 # Judul visualisasi
 ax.set_title(
-    "2D t-SNE Visualization with Covariance Ellipses (85%)"
+    "2D t-SNE Visualization with Robust Covariance Ellipses (85%)"
 )
 
 ax.set_xlabel("t-SNE Dimension 1")
