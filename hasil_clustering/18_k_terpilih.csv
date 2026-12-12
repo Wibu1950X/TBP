@@ -1,0 +1,4 @@
+role,k_target,jumlah_cluster_terbentuk,silhouette_score,davies_bouldin_index,min_cluster_pct,max_cluster_pct,main_eligible,main_rank_silhouette,main_rank_dbi,main_rank_total
+Best Silhouette,3,3,0.07821123442941846,3.1531572803152046,8.069164265129682,63.25648414985591,False,,,
+Best DBI,14,14,0.043475325358342684,2.4175201239757618,2.9538904899135447,18.227665706051873,False,,,
+Main Cluster,7,7,0.050153673086975124,2.7747950871008418,8.069164265129682,28.31412103746398,True,1.0,1.0,2.0
