@@ -1,4 +1,3 @@
-
 # ============================================================
 # HIERARCHICAL CLUSTERING PARFUM
 # TF-IDF + WARD LINKAGE + EUCLIDEAN DISTANCE
@@ -479,7 +478,7 @@ for c in sorted(data["cluster"].unique()):
         fitur_only[fitur_only["cluster"] == c][kolom_aroma]
         .mean()
         .sort_values(ascending=False)
-        .head(10)
+        .head(5)
     )
     print(f"Cluster {c} ({jumlah} parfum): {list(top_notes.index)}")
 
