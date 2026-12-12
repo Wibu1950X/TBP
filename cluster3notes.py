@@ -772,6 +772,11 @@ print(f"Normalized Mutual Info (NMI) vs Family : {nmi:.4f}")
 fitur_only = tfidf_df.drop(columns=["id", "name"]).copy()
 fitur_only["cluster"] = data["cluster"]
 
+kolom_aroma = [
+    col for col in fitur_only.columns
+    if col not in ["cluster", "top", "heart", "base"]
+]
+
 # Ringkasan rapi per cluster (Notes + Family + Character + Persentase)
 ringkasan_validasi = []
 
