@@ -461,29 +461,7 @@ print(distribusi)
 print("\nHasil tersimpan di folder:", OUTPUT_DIR)
 
 # ============================================================
-# 13. PROFIL TOP 5 BAHAN AROMA DOMINAN PER CLUSTER
-# ============================================================
-print(f"\n=== PROFIL TOP 5 BAHAN AROMA DOMINAN (k={K_FINAL}) ===")
-
-# Ambil fitur TF-IDF murni (tanpa kolom id & name) lalu gabungkan dengan label cluster
-fitur_only = tfidf_df.drop(columns=["id", "name"]).copy()
-fitur_only["cluster"] = data["cluster"]
-
-# Hapus token penanda 'top', 'heart', 'base' dari tampilan agar yang muncul murni nama bahan aroma
-kolom_aroma = [col for col in fitur_only.columns if col not in ["cluster", "top", "heart", "base"]]
-
-for c in sorted(data["cluster"].unique()):
-    jumlah = (data["cluster"] == c).sum()
-    top_notes = (
-        fitur_only[fitur_only["cluster"] == c][kolom_aroma]
-        .mean()
-        .sort_values(ascending=False)
-        .head(5)
-    )
-    print(f"Cluster {c} ({jumlah} parfum): {list(top_notes.index)}")
-
-# ============================================================
-# 14. HEATMAP CO-OCCURRENCE FRAGRANCE NOTES
+# 13. HEATMAP CO-OCCURRENCE FRAGRANCE NOTES
 # ============================================================
 
 import seaborn as sns
@@ -580,7 +558,7 @@ co_occurrence.to_csv(
 print("\nHeatmap co-occurrence berhasil dibuat.")
 
 # ============================================================
-# 15. VISUALISASI CLUSTERING 2D MENGGUNAKAN t-SNE
+# 14. VISUALISASI CLUSTERING 2D MENGGUNAKAN t-SNE
 # ============================================================
 
 # Menentukan perplexity secara otomatis
@@ -676,7 +654,7 @@ plt.close()
 print("\nVisualisasi t-SNE berhasil dibuat.")
 
 # ============================================================
-# 16. VISUALISASI t-SNE DENGAN COVARIANCE ELLIPSE
+# 15. VISUALISASI t-SNE DENGAN COVARIANCE ELLIPSE
 # ============================================================
 
 from matplotlib.patches import Ellipse
@@ -766,7 +744,7 @@ print(
 )
 
 # ============================================================
-# 17. EVALUASI EKSTERNAL (VALIDASI KE KOLOM FAMILY & CHARACTER)
+# 16. EVALUASI EKSTERNAL (VALIDASI KE KOLOM FAMILY & CHARACTER)
 # ============================================================
 from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
 
